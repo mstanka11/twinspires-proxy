@@ -18,6 +18,8 @@ services:
       - "9199:6080"          # browser view for signing in         http://HOST:9199/vnc.html
     environment:
       - VNC_PASSWORD=${VNC_PASSWORD:?set VNC_PASSWORD}
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility   # "video" is what lets ffmpeg use the card's encoder (NVENC)
     volumes:
       - ${DATA_PATH:?set DATA_PATH to an absolute folder}:/data
     shm_size: "512m"
@@ -25,4 +27,13 @@ services:
     memswap_limit: 1536m
     cpus: 1.5
     pids_limit: 600
+    # NVidia GPU support (requires NVIDIA Container Toolkit on the host). Used to cut the black bars off
+    # standard-quality feeds when "Use the NVIDIA card" is ticked in Settings. Remove this block on a host without a card.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     # Intentionally NOT on gluetun: requests must leave from your home IP.

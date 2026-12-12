@@ -347,8 +347,9 @@ Tuning `/stream/<Type>/<code>`:
    `-hide_banner -loglevel warning -i {streamUrl} -vf crop=640:360:0:60,format=yuv420p -c:v h264_nvenc -preset p1 -tune ll -cq 28 -g 50 -c:a copy -f mpegts pipe:1`
    Only use a crop profile on channels that actually have bars.
 
-**Using the NVIDIA card for cropping.** With `crop_borders` on, the app cuts the bars itself (CPU by default). To use
-your graphics card instead, give the container the card in `docker-compose.yml`, inside the service:
+**Using the NVIDIA card for cropping.** With `crop_borders` on, the app cuts the bars itself (CPU by default).
+`docker-compose.portainer.yml` already gives the container the card (remove its `deploy:` block on a host without one).
+With `docker-compose.yml`, add this inside the service:
 
 ```yaml
     environment:

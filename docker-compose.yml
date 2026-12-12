@@ -21,4 +21,13 @@ services:
     memswap_limit: 1536m
     cpus: 1.5
     pids_limit: 600
+    # NVidia GPU support (requires NVIDIA Container Toolkit). To use it, uncomment these lines and add
+    # NVIDIA_VISIBLE_DEVICES=all and NVIDIA_DRIVER_CAPABILITIES=compute,video,utility to the environment list.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
     # Intentionally NOT on gluetun: requests must leave from your home IP.

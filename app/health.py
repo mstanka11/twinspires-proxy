@@ -210,7 +210,7 @@ async def run(only=None, force_all=False):
                 if due:
                     todo.append((ch, True))
             todo.sort(key=lambda t: h["items"].get(key_of(t[0]), {}).get("at", 0))
-            todo = todo[:(len(todo) if (only or force_all) else 6)]
+            todo = todo[:(len(todo) if (only or force_all) else 12)]
             errors = 0
             done = []
             for ch, learn in todo:
@@ -269,7 +269,7 @@ def report():
 
 async def loop():
     """Background: keep live feeds looked up and checked."""
-    await asyncio.sleep(120)
+    await asyncio.sleep(60)
     while True:
         try:
             cfg = load_config()
@@ -279,4 +279,4 @@ async def loop():
                 await run()
         except Exception as e:  # noqa
             log(f"stream check loop: {str(e)[:150]}")
-        await asyncio.sleep(120)
+        await asyncio.sleep(60)

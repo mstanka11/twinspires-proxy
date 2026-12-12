@@ -10,6 +10,12 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.0.2 - 2026-12-12
+- Start-time logging: each tune logs whether the stream address was already warmed up or looked up on the spot (and how long that took), and how many seconds passed before the first video was sent.
+- "Use the NVIDIA card" no longer tries the card when the container cannot see one; a single note in the events explains it.
+- Live channels are warmed up faster after a build or restart: up to 12 per round, every minute (was 6 every 2 minutes).
+- docker-compose.portainer.yml now gives the container the NVIDIA card (needs the NVIDIA Container Toolkit on the host); docker-compose.yml has the same lines commented out.
+
 ## 2.0.1 - 2026-12-12
 - Fix: with "Do not play video in the helper page" on, the track list refresh got a web page instead of data. The helper page now loads completely first (so TwinSpires' own calls run as before) and only then stops its video.
 - If a TwinSpires call still gets a web page while video blocking is on, the app turns blocking off until the next restart, reloads the helper page and tries again by itself.

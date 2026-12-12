@@ -132,6 +132,17 @@ async def _spawn(head, body, tag=""):
     return proc
 
 
+def gpu_visible():
+    """Can this container see an NVIDIA card at all? (Without it every attempt fails, so do not try.)"""
+    import os
+    ok = os.path.exists("/dev/nvidiactl") or os.path.exists("/dev/nvidia0")
+    if not ok and not state.get("gpu_warned"):
+        state["gpu_warned"] = True
+        log("'Use the NVIDIA card' is on, but this container cannot see an NVIDIA card; cropping on the CPU. "
+            "Add the NVIDIA lines to the compose file, or untick the setting")
+    return ok
+
+
 def _kill(proc):
     if proc is not None and proc.returncode is None:
         try:
@@ -146,7 +157,7 @@ async def _start_ffmpeg(entry, cfg, tag=""):
             "-rw_timeout", "15000000",                       # a connection that goes silent for 15 s is an error, not a hang
             "-user_agent", ua(), "-headers", FFMPEG_HEADERS, "-i", entry["stream_url"]]
     crop = bool(entry.get("crop") and cfg.get("crop_borders", True))     # black bars baked into a standard picture
-    gpu = crop and bool(cfg.get("crop_use_gpu")) and time.time() - state.get("gpu_failed", 0) > 600
+    gpu = crop and bool(cfg.get("crop_use_gpu")) and time.time() - state.get("gpu_failed", 0) > 600 and gpu_visible()
     if gpu:
         proc = await _spawn(head, _crop_args(entry, True), tag)
         slow = False
@@ -207,18 +218,23 @@ async def serve_track(request, code, ttype, rendition=0):
         log(f"stream {key} refused: {len(ACTIVE)} streams already playing (limit {mx})")
         return JSONResponse({"error": f"Stream limit reached ({mx}). Stop a stream or raise the limit in Settings."},
                             status_code=503)
+    t_req = time.time()
     try:
         entry = await resolve_track(code, ttype, rendition=rendition)
     except Exception as e:  # noqa
         print(f"stream {key} resolve failed:", e, flush=True)
         return JSONResponse({"error": str(e)}, status_code=502)
+    t_ready = time.time() - t_req
+    how = ("address ready from the warm-up" if entry.get("resolved_at", 0) < t_req
+           else f"looked up now in {t_ready:.1f}s" + (" (incl. HD check and border measurement)" if entry.get("sd_fallback") else ""))
     sess = {"id": next(_ids), "key": key, "code": code, "type": ttype,
             "client": request.client.host if request.client else "", "started": time.time(), "bytes": 0,
             "restarts": 0, "last_data": time.time(), "state": "starting", "stop": False, "proc": None,
             "quality": "standard" if entry.get("sd_fallback") else "HD"}
     ACTIVE[sess["id"]] = sess
     stall = max(8, int(cfg.get("stream_stall_seconds") or 20))
-    log(f"stream {key} started for {sess['client']} ({sess['quality']})")
+    sess["t_req"] = t_req
+    log(f"stream {key} started for {sess['client']} ({sess['quality']}{', cropped' if entry.get('crop') and cfg.get('crop_borders', True) else ''}): {how}")
 
     async def watch_client():
         """Stop the feed as soon as the player goes away, even if no data is flowing to notice it."""
@@ -247,6 +263,9 @@ async def serve_track(request, code, ttype, rendition=0):
                 sess["proc"] = proc
                 got_any = bool(first)
                 if first:
+                    if not sess.get("first_logged"):
+                        sess["first_logged"] = True
+                        log(f"stream {key}: first video sent {time.time() - sess['t_req']:.1f}s after the player asked")
                     sess["bytes"] += len(first)
                     sess["last_data"] = time.time()
                     sess["state"] = "playing"
@@ -260,6 +279,9 @@ async def serve_track(request, code, ttype, rendition=0):
                         break
                     if not chunk:
                         break
+                    if not got_any and not sess.get("first_logged"):
+                        sess["first_logged"] = True
+                        log(f"stream {key}: first video sent {time.time() - sess['t_req']:.1f}s after the player asked")
                     got_any = True
                     sess["bytes"] += len(chunk)
                     sess["last_data"] = time.time()
