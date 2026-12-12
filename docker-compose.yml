@@ -1,0 +1,24 @@
+# Build from this folder:   docker compose up -d --build
+# For Portainer pulling a ready-made image from GitHub, use docker-compose.portainer.yml instead.
+services:
+  twinspires-proxy:
+    build: .
+    image: twinspires-proxy:local
+    container_name: twinspires-proxy
+    restart: unless-stopped
+    ports:
+      - "9198:8080"          # web interface, guide and streams   http://HOST:9198
+      - "9199:6080"          # browser view for signing in         http://HOST:9199/vnc.html
+    environment:
+      - VNC_PASSWORD=${VNC_PASSWORD:-changeme}   # CHANGE THIS: password for the browser view on port 9199
+      # Optional instead of the Settings page:
+      # - TS_USERNAME=you
+      # - TS_PASSWORD=secret
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    shm_size: "512m"
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.5
+    pids_limit: 600
+    # Intentionally NOT on gluetun: requests must leave from your home IP.

@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race Channels</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1424; --panel: #151e33; --panel-2: #1a2540; --line: #243253;
+    --text: #e7ecf6; --muted: #8b98b6; --accent: #2f6bff; --accent-2: #4a82ff;
+    --good: #2fcf7a; --bad: #ff5d6c; --warn: #f5a524;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent-2); }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: min(640px, 92vw);
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--accent); border-radius: var(--radius);
+    padding: 12px 18px; box-shadow: 0 8px 28px rgba(0,0,0,.5); z-index: 50; display: none; }
+  header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 10px 24px;
+    background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: 8px; }
+  .mark { width: 34px; height: 34px; border-radius: 50%; background: var(--accent);
+    display: grid; place-items: center; font-weight: 700; }
+  .brand b { display: block; line-height: 1.1; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 6px;
+    font: inherit; cursor: pointer; }
+  nav button:hover { color: var(--text); }
+  nav button.on { background: var(--panel-2); color: var(--accent-2); }
+  .clock { margin-left: auto; color: var(--muted); font-size: 13px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 80px; }
+  h1 { font-size: 24px; margin: 6px 0 16px; }
+  h2 { font-size: 18px; margin: 26px 0 10px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 14px 18px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: var(--radius); align-items: center; }
+  .strip .item { display: flex; align-items: center; gap: 8px; }
+  .strip .label { color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.good { background: var(--good); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+  .epg { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  code, .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
+  .epg code { background: var(--bg); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); }
+  button.btn, a.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 8px 14px;
+    border-radius: 6px; font: inherit; cursor: pointer; display: inline-block; text-decoration: none; }
+  button.btn:hover, a.btn:hover { border-color: var(--accent); }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.btn.primary:hover { background: var(--accent-2); }
+  button.btn:disabled { opacity: .55; cursor: wait; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 14px 0; }
+  .note { color: var(--muted); font-size: 13px; }
+  .box { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel);
+    margin: 12px 0; }
+  .box.warn { border-color: var(--warn); } .box.bad { border-color: var(--bad); } .box.good { border-color: var(--good); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  td { overflow-wrap: anywhere; }
+  td.wide { min-width: 220px; max-width: 460px; }
+  td.num, th.num { text-align: right; }
+  .verbtn { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; padding: 4px 10px; font-size: 12px;
+    background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+  .verbtn:hover { color: var(--accent-2); border-color: var(--accent); }
+  .modal { position: fixed; inset: 0; background: rgba(5, 8, 16, .65); z-index: 20; display: flex; align-items: flex-start;
+    justify-content: center; padding: 8vh 16px 16px; }
+  .modal.hidden { display: none; }
+  .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); width: min(640px, 100%);
+    max-height: 78vh; overflow: auto; padding: 16px 20px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .rel { border-top: 1px solid var(--line); padding: 8px 0; } .rel:first-child { border-top: 0; }
+  .rel summary { cursor: pointer; font-weight: 600; } .rel summary .d { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .rel ul { margin: 6px 0 4px 18px; padding: 0; } .rel li { margin: 3px 0; color: var(--text); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 5px; font-size: 12px; background: var(--panel-2); color: var(--muted); }
+  .tag.good { color: var(--good); } .tag.bad { color: var(--bad); }
+  .logo { width: 38px; height: 28px; object-fit: contain; border-radius: 4px; background: var(--bg); }
+  .logo.empty { display: inline-block; border: 1px dashed var(--line); }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font: inherit; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+  input[type=checkbox] { width: auto; }
+  .filter { max-width: 320px; margin-bottom: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .card h3 { margin: 0 0 12px; font-size: 16px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; margin-bottom: 4px; }
+  .field .help { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .check { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 10px 24px; display: flex; gap: 12px; align-items: center; z-index: 6; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px;
+    overflow: auto; max-height: 360px; margin: 8px 0; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+  details summary { cursor: pointer; color: var(--accent-2); }
+  .desc { white-space: pre-wrap; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .hidden { display: none; }
+  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  main.wide { max-width: 1480px; }
+  .bands { display: flex; flex-direction: column; gap: 16px; }
+  .band { display: flex; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .band .side { flex: 1 1 260px; max-width: 320px; padding: 20px 24px; border-right: 1px solid var(--line); background: var(--bg); box-sizing: border-box; }
+  .band .side h3 { margin: 0 0 8px; font-size: 17px; }
+  .band .side p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .band .fields { flex: 999 1 560px; min-width: 0; padding: 20px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 22px; align-content: start; }
+  .band .f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .band .f label { font-weight: 600; }
+  .band small, .band .note { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .band .t { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+  .band .t input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+  .band .t label { font-weight: 600; display: block; }
+  .band .t small { display: block; margin-top: 2px; }
+  .band .wide { grid-column: 1 / -1; }
+  .band .sub { grid-column: 1 / -1; margin: 2px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 400;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .band .sub:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  #mvManual, #mvAuto { display: contents; }
+  .band .actions { margin: 0; grid-column: 1 / -1; }
+  .band p.note { margin: 0; grid-column: 1 / -1; }
+  .band pre { margin: 0; max-height: 260px; overflow: auto; }
+  #events { max-height: 220px; }
+  .band .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .band .tool { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); }
+  .band .tool span { font-size: 12.5px; line-height: 1.45; color: var(--muted); flex: 1; }
+  .band .tool .btn { margin-top: 6px; background: var(--panel); text-align: center; text-decoration: none; }
+  .band .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .band .chip { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: var(--text); }
+  .band .chip small { color: var(--muted); font-size: 12px; }
+  .band a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  @media (max-width: 720px) { .band .side { max-width: none; border-right: 0; border-bottom: 1px solid var(--line); } }
+  @media (max-width: 720px) { table { display: block; overflow-x: auto; white-space: nowrap; } td.wide { white-space: normal; } .two { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="mark">RC</div><div><b>Race Channels</b><small>TwinSpires to Dispatcharr</small></div></div>
+  <nav id="nav">
+    <button data-tab="dashboard">Dashboard</button>
+    <button data-tab="channels">Channels</button>
+    <button data-tab="logos">Tracks</button>
+    <button data-tab="guide">Guide</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="debug">Debug</button>
+  </nav>
+  <div class="clock" id="clock"></div>
+  <button class="verbtn" id="verBtn" title="Version and change history" aria-label="Version and change history">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5V2.8c0-.4.4-.8.8-.8h5.7l5.5 5.5c.3.3.3.8 0 1.1l-5 5c-.3.3-.8.3-1.1 0z"/><circle cx="5.3" cy="5.3" r="1"/></svg>
+    <span id="verText">v</span>
+  </button>
+</header>
+<div id="verModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="verTitle">
+  <div class="modal-card">
+    <div class="modal-head"><b id="verTitle">Race Channels</b><button class="btn" id="verClose">Close</button></div>
+    <div id="verBody"></div>
+  </div>
+</div>
+
+<main>
+  <!-- Dashboard -->
+  <section id="tab-dashboard">
+    <h1>Dashboard</h1>
+    <div class="strip" id="strip"></div>
+    <div id="warnbox"></div>
+    <div class="actions">
+      <button class="btn primary" id="refreshBtn">Refresh today's tracks</button>
+      <button class="btn" id="pauseBtn">Pause automatic runs</button>
+      <a class="btn" style="text-decoration:none" href="/epg.xml" target="_blank">Open guide file</a>
+      <span class="note" id="refreshMsg"></span>
+    </div>
+    <p class="note" id="skipNote"></p>
+    <div class="card hidden" id="playCard" style="margin-bottom:16px">
+      <h3>Playing now</h3>
+      <p class="note">Each stream is watched: if the feed stalls it is restarted, and when the player disconnects the feed from
+        TwinSpires is stopped straight away.</p>
+      <table><thead><tr><th>Channel</th><th>Player</th><th>State</th><th>Quality</th><th class="num">Minutes</th><th class="num">MB</th>
+        <th class="num">Restarts</th><th></th></tr></thead><tbody id="playBody"></tbody></table>
+      <div class="actions"><button class="btn" id="stopAllBtn">Stop all streams</button></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Dispatcharr</h3>
+      <p class="note" id="syncInfo"></p>
+      <div class="actions">
+        <button class="btn" id="previewBtn">Preview (changes nothing)</button>
+        <button class="btn primary" id="buildBtn">Build in Dispatcharr now</button>
+        <button class="btn" id="fullBtn" title="Delete and recreate every channel, even if built today">Rebuild everything</button>
+        <button class="btn" id="clearBtn">Remove my channels</button>
+      </div>
+      <p class="note">The first build of a day removes the channels and streams this app made before, then creates today's
+        channels, the guide source, and links them. Building again the same day keeps the channels already there and only
+        adds or removes what changed. "Rebuild everything" starts over. Channels from other sources are never touched.</p>
+      <pre id="syncOut" class="hidden"></pre>
+    </div>
+    <h2>Refresh history</h2>
+    <table><thead><tr><th>Status</th><th>Time</th><th class="num">Tracks</th><th class="num">Channels</th>
+      <th class="num">Races</th><th class="num">Seconds</th><th>Note</th></tr></thead><tbody id="history"></tbody></table>
+  </section>
+
+  <!-- Channels -->
+  <section id="tab-channels" class="hidden">
+    <h1>Channels</h1>
+    <p class="note" id="chanNote"></p>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0">
+      <input class="filter" id="chanFilter" placeholder="Filter by name" aria-label="Filter channels" style="margin:0">
+      <button class="btn" id="healthBtn">Check live streams now</button>
+      <span class="note" id="healthNote"></span>
+    </div>
+    <table><thead><tr><th class="num">Number</th><th>Logo</th><th>Channel</th><th>Type</th><th class="num">Races</th>
+      <th>First to last</th><th>Next up</th><th>Stream health</th><th>Stream</th></tr></thead><tbody id="chanBody"></tbody></table>
+    <input type="file" id="logoFile" class="hidden" accept=".png,.jpg,.jpeg,.webp">
+  </section>
+
+  <!-- Logos -->
+  <section id="tab-logos" class="hidden">
+    <h1>Tracks</h1>
+    <p class="note">Every track TwinSpires has listed. Add one the filters leave out, and manage track logos.</p>
+    <p class="note" id="logoSummary"></p>
+    <div class="actions">
+      <select id="logoScope" style="max-width:300px" aria-label="Which tracks">
+        <option value="channels">Tracks that get a channel</option>
+        <option value="missing">Only tracks missing a logo</option>
+        <option value="all">Every track seen so far</option>
+      </select>
+      <button class="btn" id="logoCheckBtn">Check logo server now</button>
+      <button class="btn primary" id="logoSendBtn">Send logos to Dispatcharr</button>
+      <a class="btn" style="text-decoration:none" id="logoCsv" href="/api/tracks/known.csv?scope=all">Download list (CSV)</a>
+      <span class="note" id="logoMsg"></span>
+    </div>
+    <div class="box" id="logoHelp"></div>
+    <table><thead><tr><th>Logo</th><th>File name</th><th>Track</th><th>Type</th><th>Country</th><th>Channel</th><th>Last seen</th><th></th></tr></thead>
+      <tbody id="logoBody"></tbody></table>
+    <input type="file" id="logoUpload" class="hidden" accept=".png,.jpg,.jpeg,.webp">
+  </section>
+
+  <!-- Guide -->
+  <section id="tab-guide" class="hidden">
+    <h1>Guide preview</h1>
+    <div class="actions"><select id="guideChan" style="max-width:340px" aria-label="Channel"></select>
+      <a href="/epg.xml" target="_blank">Open the full guide file</a></div>
+    <table><thead><tr><th>Start</th><th>End</th><th>Program</th></tr></thead><tbody id="guideBody"></tbody></table>
+  </section>
+
+  <!-- Settings -->
+  <section id="tab-settings" class="hidden">
+    <h1>Settings</h1>
+    <div class="bands" id="settingsBands"></div>
+    <div class="savebar">
+      <button class="btn primary" id="saveBtn">Save settings</button>
+      <span class="note" id="saveMsg"></span>
+    </div>
+
+    <div id="signinBox" class="hidden">
+    <div id="mvManual" class="wide">
+    <h3 class="sub">Sign in by hand (recommended)</h3>
+    <p class="note">TwinSpires currently refuses the automatic sign-in from this
+      container, so signing in by hand is the reliable way. Repeat it only when the Dashboard shows "Not signed in".
+      The browser view asks for the VNC password from your compose file.</p>
+    <div class="actions">
+      <button class="btn primary" id="manualOpenBtn">1. Open the sign-in browser</button>
+      <a class="btn" id="manualView" target="_blank" rel="noopener">2. Open browser view</a>
+      <button class="btn" id="manualDoneBtn">3. I'm signed in: finish</button>
+      <button class="btn" id="signinCheckBtn">Check sign-in now</button>
+    </div>
+    <p class="note">If the browser view is blank, stuck or will not connect: click <b>Restart browser</b>, wait a few seconds, then
+      start again at step 1. Your saved sign-in is kept.</p>
+    <div class="actions">
+      <button class="btn" id="browserRestartBtn">Restart browser</button>
+      <button class="btn" id="notifyTestBtn">Send a test notification</button>
+    </div>
+    <p class="note" id="manualMsg"></p>
+
+    </div>
+    <div id="mvAuto" class="wide">
+    <h3 class="sub">Automatic sign-in (experimental)</h3>
+    <p class="note">Types the username and password saved above into the TwinSpires sign-in form. TwinSpires has
+      rejected this so far. If the browser already holds a session it does nothing.</p>
+    <div class="actions">
+      <button class="btn" id="saveLoginBtn">Save and try automatic sign-in</button>
+    </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- Debug -->
+  <section id="tab-debug" class="hidden">
+    <h1>Debug</h1>
+    <div class="bands">
+      <div class="band">
+        <div class="side"><h3>Check a track</h3><p>Look up one track's stream and see whether it sends a picture. Either step can take up to a minute.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:14px">
+          <div class="actions" style="align-items:flex-end">
+            <div class="f" style="width:240px"><label for="dbgCode">Track code</label><input id="dbgCode" placeholder="for example del"></div>
+            <div class="f" style="width:170px"><label for="dbgType">Track type</label><select id="dbgType"><option>Thoroughbred</option><option>Harness</option></select></div>
+            <button class="btn primary" id="dbgResolve">Find stream</button>
+            <button class="btn" id="dbgCheck">Check video data</button>
+            <a class="btn" id="dbgPlay" href="#" target="_blank">Open stream</a>
+          </div>
+          <p class="note">Find stream looks up the address. Check video data reads a few seconds of it. Open stream plays it in a new tab.</p>
+          <pre id="dbgOut">Results appear here.</pre>
+        </div>
+      </div>
+      <div class="band">
+        <div class="side"><h3>Tools</h3><p>Each one opens in a new tab.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:14px">
+          <h4 class="sub">Streams</h4>
+          <div class="tools">
+            <div class="tool"><b>Stream lookup diagnostic</b><span>Shows each step of finding a track's stream and where it stopped.</span><a class="btn" href="/api/lookup_diag?code=del&amp;type=Thoroughbred" target="_blank">Open</a></div>
+            <div class="tool"><b>Website video calls</b><span>The video requests the helper browser made to the TwinSpires site.</span><a class="btn" href="/api/net_log?q=video" target="_blank">Open</a></div>
+            <div class="tool"><b>NVIDIA card test</b><span>Encodes two seconds of test picture and says whether the app can use the card.</span><a class="btn" href="/api/gpu_test" target="_blank">Run test</a></div>
+          </div>
+          <h4 class="sub">Dispatcharr</h4>
+          <div class="tools">
+            <div class="tool"><b>Last build</b><span>Every request sent during the most recent channel build.</span><a class="btn" href="/debug/dispatcharr_sync.json" target="_blank">Open</a></div>
+            <div class="tool"><b>All calls to Dispatcharr</b><span>Everything this app has sent to Dispatcharr.</span><a class="btn" href="/api/dispatcharr/calls" target="_blank">Open</a></div>
+          </div>
+          <h4 class="sub">Sign-in</h4>
+          <div class="tools">
+            <div class="tool"><b>Saved login facts</b><span>What the app has stored about the sign-in. No password is shown.</span><a class="btn" href="/api/cred_check" target="_blank">Open</a></div>
+            <div class="tool"><b>Sign-in screenshot</b><span>The last picture of the TwinSpires sign-in page.</span><a class="btn" href="/debug/login.png" target="_blank">Open</a></div>
+            <div class="tool"><b>Helper page screenshot</b><span>What the helper browser is showing right now.</span><a class="btn" href="/debug/worker_page.png" target="_blank">Open</a></div>
+          </div>
+        </div>
+      </div>
+      <div class="band">
+        <div class="side"><h3>Recent events</h3><p>What the app has done lately: refreshes, builds, stream checks and removals.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:14px">
+          <div class="actions" style="justify-content:space-between"><span class="note">Newest at the bottom.</span><button class="btn" id="eventsRefresh">Refresh</button></div>
+          <pre id="events">Loading...</pre>
+        </div>
+      </div>
+      <div class="band">
+        <div class="side"><h3>Saved files</h3><p>Files the app keeps for troubleshooting. Click one to open it.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:14px">
+          <div id="files" class="chips"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((j && (j.error || j.detail)) || ('HTTP ' + r.status));
+  return j;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+/* ---------- tabs ---------- */
+const tabs = ['dashboard', 'channels', 'logos', 'guide', 'settings', 'debug'];
+function showTab(name) {
+  if (!tabs.includes(name)) name = 'dashboard';
+  tabs.forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== name));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelector('main').classList.toggle('wide', name === 'settings' || name === 'debug');
+  location.hash = name;
+  if (name === 'dashboard') loadStatus();
+  if (name === 'channels') loadChannels();
+  if (name === 'logos') loadLogos();
+  if (name === 'guide') loadGuideChannels();
+  if (name === 'settings') loadSettings();
+  if (name === 'debug') { loadEvents(); loadFiles(); }
+}
+$('#nav').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+
+/* ---------- dashboard ---------- */
+function ago(ts) {
+  if (!ts) return 'never';
+  const m = Math.round((Date.now() / 1000 - ts) / 60);
+  if (m < 1) return 'just now';
+  if (m < 90) return m + ' min ago';
+  const h = Math.round(m / 60);
+  return h < 48 ? h + ' hours ago' : Math.round(h / 24) + ' days ago';
+}
+function clockAt(ts) { return new Date(ts * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}); }
+function signinInfo(s) {
+  const g = s.signin;
+  let cls = 'warn', text = 'Not checked yet', tip = '';
+  if (g) {
+    tip = g.detail || '';
+    if (g.ok) { cls = 'good'; text = `Signed in (checked ${ago(g.at)})`; }
+    else { cls = 'bad'; text = `Not signed in (checked ${ago(g.at)}).`; }
+  }
+  const exp = s.session && s.session.earliest_exp;
+  if (g && g.ok && exp) text += exp > Date.now() / 1000 ? `, token renews before ${clockAt(exp)}` : ', token due for renewal';
+  if (s.signin_mode) { cls = 'warn'; text = 'Signing in by hand: background work is paused until you click "I\'m signed in: finish"'; }
+  else if (/waiting|running|FAILED/i.test(s.login || '')) text += ' - ' + s.login;
+  return { cls, text, tip };
+}
+function vncUrl(s) { return (s && s.vnc_url) || ('http://' + location.hostname + ':9199/vnc.html?autoconnect=1&resize=scale'); }
+async function loadPlaying() {
+  let r; try { r = await api('/api/streams'); } catch (e) { return; }
+  const rows = r.streams || [];
+  $('#playCard').classList.toggle('hidden', !rows.length);
+  $('#playBody').innerHTML = rows.map(x => `<tr><td>${esc(x.channel)}</td><td>${esc(x.client)}</td>
+    <td><span class="tag ${x.state === 'playing' ? 'good' : (x.state === 'reconnecting' ? 'bad' : '')}">${esc(x.state)}</span>${x.idle_seconds > 10 ? ` <span class="note">no data for ${x.idle_seconds}s</span>` : ''}</td>
+    <td>${esc(x.quality)}</td><td class="num">${Math.round(x.seconds / 60)}</td><td class="num">${x.megabytes}</td><td class="num">${x.restarts}</td>
+    <td><button class="btn" data-stop="${x.id}" style="padding:3px 8px;font-size:12px">Stop</button></td></tr>`).join('');
+}
+$('#playBody').addEventListener('click', async e => {
+  const id = e.target.dataset && e.target.dataset.stop; if (!id) return;
+  e.target.disabled = true; try { await post('/api/streams/stop', { id: Number(id) }); } catch (err) { toast('Not stopped: ' + err.message); }
+  setTimeout(loadPlaying, 800);
+});
+$('#stopAllBtn').onclick = async () => {
+  if (!confirm('Stop every stream playing now? Players will see the channel end.')) return;
+  try { const r = await post('/api/streams/stop', {}); toast(r.stopped + ' stream(s) stopped.'); } catch (err) { toast('Failed: ' + err.message); }
+  setTimeout(loadPlaying, 800);
+};
+async function loadStatus() {
+  let s;
+  try { s = await api('/api/status'); } catch (e) { $('#strip').textContent = 'Could not load status: ' + e.message; return; }
+  $('#clock').textContent = s.now + ' ' + s.timezone;
+  const d = s.dispatcharr;
+  const dcls = d ? (d.ok ? 'good' : 'bad') : '';
+  const dtext = d ? (d.ok ? `Connected, checked ${ago(d.ts)}` : `Not connected since ${d.since ? new Date(d.since * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : d.at} (checked ${ago(d.ts)}): ${d.message}`) : 'Not checked yet';
+  const si = signinInfo(s);
+  $('#strip').innerHTML = `
+    <div class="item"><span class="dot ${si.cls}"></span><span class="label">TwinSpires</span><span title="${esc(si.tip)}">${esc(si.text)}</span></div>
+    <div class="item"><span class="dot ${s.display && s.display.ok ? 'good' : 'bad'}"></span><span class="label">Browser view</span><span>${s.display && s.display.ok ? 'ready' : 'restarting (wait a few seconds)'}${s.browser ? '' : ', Chrome not running yet'}</span></div>
+    <div class="item"><span class="dot ${dcls}"></span><span class="label">Dispatcharr</span><span>${esc(dtext)}</span></div>
+    ${s.active_streams ? `<div class="item"><span class="dot good"></span><span class="label">Playing now</span><b>${s.active_streams}</b></div>` : ''}
+    <div class="item"><span class="label">Tracks racing today</span><b>${s.tracks_planned ?? '-'}</b><span class="note">of ${s.tracks_total ?? '-'} listed</span></div>
+    <div class="item"><span class="label">Races</span><b>${s.races_total ?? '-'}</b></div>
+    ${s.streams && s.streams.live ? `<div class="item"><span class="dot ${s.streams.bad ? 'bad' : (s.streams.waiting ? '' : 'good')}"></span><span class="label">Live streams</span><span>${s.streams.ok} working${s.streams.bad ? ', ' + s.streams.bad + ' not working' : ''}${s.streams.waiting ? ', ' + s.streams.waiting + ' waiting' : ''}${s.streams.hidden ? ', ' + s.streams.hidden + ' removed (no video)' : ''}</span></div>` : ''}
+    <div class="item"><span class="label">Track list</span><span>${ago(s.tracks_at)}</span></div>
+    <div class="item"><span class="dot ${s.sync ? (s.sync.ok ? 'good' : 'bad') : ''}"></span><span class="label">Last build</span><span>${s.sync ? esc(s.sync.at) + (s.sync.ok ? '' : ' (failed)') : (s.last_sync ? esc(s.last_sync) : 'none yet')}</span></div>
+    <div class="item"><span class="label">Channel range</span><span>${esc(s.range)}</span></div>
+    <div class="item"><span class="label">Daily refresh</span><span>${esc(s.run_time)}</span></div>
+    <div class="epg"><span class="label">Guide address</span><code id="epgUrl">${esc(s.epg_url)}</code>
+      <button class="btn" id="copyBtn">Copy</button></div>`;
+  $('#copyBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText(s.epg_url); $('#copyBtn').textContent = 'Copied'; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('#epgUrl')); getSelection().removeAllRanges(); getSelection().addRange(r); $('#copyBtn').textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { const b = $('#copyBtn'); if (b) b.textContent = 'Copy'; }, 2000);
+  };
+  const w = (s.warnings || []).concat(s.plan_error ? ['Settings problem: ' + s.plan_error] : []);
+  $('#warnbox').innerHTML = w.map(x => `<div class="box warn">${esc(x)}</div>`).join('');
+  if (s.signin && !s.signin.ok && !s.signin_mode) $('#warnbox').innerHTML += `<div class="box bad">TwinSpires is not signed in. <a href="#settings" onclick="showTab('settings');return false">Go to Settings &gt; Sign in by hand</a>. ${esc((s.signin.detail || '').slice(0, 160))}</div>`;
+  loadPlaying();
+  if (!s.has_credentials && !s.signin) $('#warnbox').innerHTML += '<div class="box warn">Sign in to TwinSpires on the Settings tab ("Sign in by hand").</div>';
+  const sk = s.skipped || {};
+  const parts = Object.entries(sk).filter(([, n]) => n).map(([k, n]) => `${n} by ${k}`);
+  $('#skipNote').textContent = parts.length ? 'Left out of the channel list: ' + parts.join(', ') + '.' : '';
+  $('#refreshBtn').disabled = !!s.refreshing;
+  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn'].forEach(id => { $('#' + id).disabled = !!s.syncing; });
+  $('#syncInfo').textContent = (s.sync ? `Last run ${s.sync.at} (${s.sync.reason}): ${s.sync.message}. ` : 'No build yet from this page. ')
+    + (s.auto_paused ? 'ALL AUTOMATIC RUNS ARE PAUSED: no daily refresh and no daily build. '
+        : `Daily refresh runs at ${s.run_time}. Daily build in Dispatcharr is ${s.sync_daily ? 'ON' : 'OFF'} (change it in Settings). `);
+  $('#pauseBtn').textContent = s.auto_paused ? 'Resume automatic runs' : 'Pause automatic runs';
+  $('#pauseBtn').dataset.paused = s.auto_paused ? '1' : '';
+  $('#history').innerHTML = (s.history || []).map(h => `<tr>
+      <td><span class="tag ${h.status === 'ok' ? 'good' : 'bad'}">${h.status === 'ok' ? 'OK' : 'Failed'}</span></td>
+      <td>${esc(h.at)} <span class="note">${esc(h.reason)}</span></td><td class="num">${h.tracks}</td><td class="num">${h.channels}</td>
+      <td class="num">${h.races}</td><td class="num">${h.seconds}</td><td class="note wide">${esc(h.note)}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="note">No refresh yet. Select "Refresh today\'s tracks" to load today\'s card.</td></tr>';
+}
+$('#refreshBtn').onclick = async () => {
+  const b = $('#refreshBtn'), m = $('#refreshMsg');
+  b.disabled = true; m.textContent = 'Loading today\'s tracks. This can take up to two minutes.';
+  try { const r = await api('/api/tracks/refresh', { method: 'POST' }); m.textContent = `Done: ${r.channels} channels, ${r.races} races.`; }
+  catch (e) { m.textContent = 'Failed: ' + e.message; }
+  b.disabled = false; loadStatus();
+};
+
+$('#pauseBtn').onclick = async () => {
+  const b = $('#pauseBtn'); b.disabled = true;
+  try { await post('/api/config', { auto_paused: !b.dataset.paused }); } catch (e) { alert('Not saved: ' + e.message); }
+  b.disabled = false; loadStatus();
+};
+async function runSync(url, label, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const o = $('#syncOut'); o.classList.remove('hidden'); o.textContent = label + ' This can take up to two minutes.';
+  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn'].forEach(id => { $('#' + id).disabled = true; });
+  try {
+    const r = await api(url, { method: 'POST' });
+    const lines = [r.ok ? 'OK' : 'FAILED: ' + (r.error || 'unknown')].concat(r.steps || [], (r.problems || []).map(p => 'Note: ' + p));
+    if (r.seconds !== undefined) lines.push(r.seconds + ' seconds');
+    o.textContent = lines.join('\n');
+  } catch (e) { o.textContent = 'Failed: ' + e.message; }
+  loadStatus();
+}
+$('#previewBtn').onclick = () => runSync('/api/dispatcharr/build?preview=true', 'Checking Dispatcharr.');
+$('#buildBtn').onclick = () => runSync('/api/dispatcharr/build', 'Building.',
+  'Update Dispatcharr with today\'s channels? Channels already built today are kept; only missing ones are added.');
+$('#fullBtn').onclick = () => runSync('/api/dispatcharr/build?full=true', 'Rebuilding everything.',
+  'Delete every channel this app made and create them all again?');
+$('#clearBtn').onclick = () => runSync('/api/dispatcharr/clear', 'Removing.',
+  'Remove the channels and streams this app created in Dispatcharr? Other channels are not touched.');
+
+/* ---------- logos ---------- */
+async function loadLogos() {
+  const scope = $('#logoScope').value;
+  let r;
+  try { r = await api('/api/tracks/known?scope=' + scope); } catch (e) { $('#logoSummary').textContent = 'Could not load: ' + e.message; return; }
+  const all = (await api('/api/tracks/known?scope=channels')).tracks;
+  const have = all.filter(x => x.logo).length;  // own logos only; the rest show the generic one
+  $('#logoSummary').textContent = `${have} of ${all.length} tracks that get a channel have their own logo; the rest use the generic logo. ${r.registry_total} tracks seen so far; the list grows as new tracks appear in the daily list.`
+    + (r.checked ? ` Logo server last checked ${ago(r.checked)}.` : '');
+  $('#logoHelp').innerHTML = r.logo_base_url
+    ? `Logos are read from <code>${esc(r.logo_base_url)}/</code>. Save a file there named exactly as shown (for example <code>fpk.png</code>; .png, .jpg and .webp work). The info channel's logo is <code>info.png</code>. Any track without its own file uses <code>default-thoroughbred.png</code> or <code>default-harness.png</code> for its type, then <code>default.png</code> (built-in pictures are used until you add your own). Select "Check logo server now" after adding files, then "Send logos to Dispatcharr" to put them on your existing channels (no rebuild needed).`
+    : 'No logo server is set. Put your Caddy logo address in Settings (Channels card), for example http://192.168.200.44:8080/logos. Until then only logos uploaded on the Channels tab are used.';
+  $('#logoCsv').href = '/api/tracks/known.csv?scope=' + (scope === 'channels' ? 'channels' : 'all');
+  const infoLogo = (await api('/api/plan')).channels.find(c => c.kind === 'info');
+  const GEN = r.generic_logo;
+  const genRow = [['default', 'Generic logo', 'used for any track with no logo of its own, when there is no thoroughbred or harness one below', r.generic_logo],
+    ['default-thoroughbred', 'Generic thoroughbred logo', 'used for thoroughbred tracks with no logo of their own', r.generic_thoroughbred],
+    ['default-harness', 'Generic harness logo', 'used for harness tracks with no logo of their own', r.generic_harness]].map(g => `<tr>
+    <td><img src="${esc(g[3])}" alt="" style="height:36px;max-width:90px;object-fit:contain"></td>
+    <td><code>${g[0]}.png</code></td><td><b>${g[1]}</b> <span class="note">${g[2]} (channels and guide program art)</span></td><td></td><td></td><td>Yes</td><td></td>
+    <td><button class="btn" data-upload="${g[0]}">Upload</button></td></tr>`).join('');
+  const infoRow = `<tr><td>${infoLogo && !infoLogo.generic ? `<img src="${esc(infoLogo.logo)}" alt="" style="height:36px;max-width:90px;object-fit:contain">` : `<img src="${esc(GEN)}" alt="" style="height:36px;max-width:90px;object-fit:contain;opacity:.55"> <span class="tag bad">Generic</span>`}</td>
+    <td><code>info.png</code></td><td>Info channel</td><td></td><td></td><td>Yes</td><td></td>
+    <td><button class="btn" data-upload="info">Upload</button></td></tr>`;
+  const favRow = `<tr><td><img src="/favicon.ico?t=${Date.now()}" alt="" style="height:36px;max-width:90px;object-fit:contain"></td>
+    <td><code>favicon.png</code></td><td>Browser tab icon</td><td></td><td></td><td>Yes</td><td></td>
+    <td><button class="btn" data-upload="favicon">Upload</button></td></tr>`;
+  $('#logoBody').innerHTML = genRow + infoRow + favRow + r.tracks.map(x => `<tr>
+    <td>${x.logo ? `<img src="${esc(x.logo)}" alt="" style="height:36px;max-width:90px;object-fit:contain">` : `<img src="${esc(x.generic_logo || GEN)}" alt="" style="height:36px;max-width:90px;object-fit:contain;opacity:.55"> <span class="tag bad">Generic</span>`}</td>
+    <td><code>${esc(x.file)}</code></td><td>${esc(x.name)}</td><td>${esc(x.type)}</td><td>${esc(x.country)}</td>
+    <td>${x.pinned ? 'Yes <span class="note">(added by you' + (x.in_plan ? '' : '; no races on today\'s list, so no channel yet') + ')</span> <button class="btn" data-pin="' + esc(x.code) + '" data-on="0">Remove</button>'
+      : x.gets_channel ? 'Yes' + (x.in_plan ? '' : ' <span class="note">(no races on today\'s list)</span>') : '<span class="note">Not with current settings</span> <button class="btn" data-pin="' + esc(x.code) + '" data-on="1">Add</button>'}</td><td>${esc(x.last_seen)}</td>
+    <td><button class="btn" data-upload="${esc(x.code)}">Upload</button></td></tr>`).join('')
+    || '<tr><td colspan="8" class="note">No tracks yet. Refresh today\'s tracks on the Dashboard.</td></tr>';
+}
+$('#logoScope').onchange = loadLogos;
+$('#logoSendBtn').onclick = async () => {
+  const b = $('#logoSendBtn'), m = $('#logoMsg'); b.disabled = true; m.textContent = 'Sending logos to Dispatcharr.';
+  try {
+    const r = await post('/api/dispatcharr/logos');
+    m.textContent = r.ok ? r.steps.join('. ') + (r.problems.length ? ' Note: ' + r.problems.join(' ') : '') : 'Failed: ' + (r.error || 'unknown');
+  } catch (e) { m.textContent = 'Failed: ' + e.message; }
+  b.disabled = false;
+};
+let uploadKey = null;
+$('#logoBody').addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.upload; if (k) { uploadKey = k; $('#logoUpload').click(); } });
+$('#logoBody').addEventListener('click', async e => {
+  const d = e.target.dataset || {}; if (!d.pin) return;
+  const m = { set textContent(v) { toast(v); $('#logoMsg').textContent = v; } }; e.target.disabled = true;
+  e.target.textContent = d.on === '1' ? 'Adding...' : 'Removing...';
+  try {
+    const rr = await post('/api/tracks/pin', { code: d.pin, on: d.on === '1' });
+    m.textContent = d.on !== '1' ? 'Removed ' + d.pin + '. Build again on the Dashboard to apply it.'
+      : rr.in_plan ? 'Added ' + d.pin + '. Click "Build in Dispatcharr now" on the Dashboard to create its channel.'
+      : 'Added ' + d.pin + ', but it has no races on today\'s list, so there is no channel for it yet. It will get one on a day when it races.'; }
+  catch (err) { m.textContent = 'Not saved: ' + err.message; }
+  await loadLogos(); loadStatus();
+});
+$('#logoUpload').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !uploadKey) return;
+  const m = $('#logoMsg'); m.textContent = 'Uploading ' + uploadKey + '.';
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    const r = await fetch('/api/logo/' + encodeURIComponent(uploadKey), { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || j.detail || ('HTTP ' + r.status));
+    await post('/api/logos/check'); m.textContent = 'Saved ' + j.saved + '.';
+  } catch (err) { m.textContent = 'Upload failed: ' + err.message; }
+  loadLogos();
+};
+$('#logoCheckBtn').onclick = async () => {
+  const b = $('#logoCheckBtn'), m = $('#logoMsg'); b.disabled = true; m.textContent = 'Checking.';
+  try { const r = await post('/api/logos/check'); m.textContent = r.error || `Found ${r.found} of ${r.checked} files.`; }
+  catch (e) { m.textContent = 'Failed: ' + e.message; }
+  b.disabled = false; loadLogos();
+};
+
+/* ---------- channels ---------- */
+let chanRows = [], logoKey = null;
+async function loadChannels() {
+  const p = await api('/api/plan');
+  chanRows = p.channels;
+  await loadHealth();
+  $('#chanNote').textContent = p.channels.length ? `Plan for ${p.day}. Channels are rebuilt each day.` : 'No channels yet. Refresh today\'s tracks on the Dashboard.';
+  renderChannels();
+}
+let healthData = null, healthTimer = null;
+async function loadHealth() {
+  try { healthData = await api('/api/health'); } catch (e) { healthData = null; }
+  const n = $('#healthNote');
+  if (healthData) {
+    const c = healthData.counts;
+    n.textContent = !healthData.enabled ? 'Stream checks are off in Settings.'
+      : healthData.running ? 'Checking.'
+      : `${c.live} live now: ${c.ok} working${c.standard ? ' (' + c.standard + ' in standard quality)' : ''}, ${c.bad} not working, ${c.waiting} waiting to be checked.` + (c.hidden ? ` ${c.hidden} removed from Dispatcharr (no video).` : '');
+    $('#healthBtn').disabled = !!healthData.running;
+  }
+  clearTimeout(healthTimer);
+  if (healthData && healthData.running && (location.hash || '').slice(1) === 'channels') healthTimer = setTimeout(async () => { await loadHealth(); renderChannels(); }, 3000);
+}
+function healthCell(c) {
+  if (c.kind === 'info' || !healthData) return '';
+  const x = healthData.items[c.code];
+  if (!x) return '';
+  const test = `<button class="btn" data-test="${esc(c.code)}" style="padding:3px 8px;font-size:12px">Test</button>`;
+  let tag;
+  if (x.hidden) return `<span class="tag bad" title="${esc(x.detail)}">Removed: no video</span> <span class="note">put back automatically if video returns</span> ${test}`;
+  if (x.strikes && x.window === 'live' && x.state !== 'ok') tag = x.strikes >= 3
+    ? `<span class="tag bad" title="${esc(x.detail)}">No video, removal pending</span> <span class="note">removed at the next check once 15 minutes have passed</span>`
+    : `<span class="tag bad" title="${esc(x.detail)}">No video (${x.strikes} of 3)</span>`;
+  else if (x.window === 'done') tag = '<span class="tag">Finished</span>';
+  else if (x.window === 'before') tag = `<span class="tag">Starts ${esc(x.starts)}</span>`;
+  else if (x.state === 'ok') tag = `<span class="tag good" title="Checked ${esc(ago(x.at))}, ready in ${x.took}s">OK, ${esc(x.detail)}</span>`;
+  else if (x.state === 'untested') tag = '<span class="tag">Waiting to check</span>';
+  else tag = `<span class="tag bad" title="${esc(x.detail)}">${x.state === 'nodata' ? 'No picture' : 'Error'}</span> <span class="note">${esc(x.detail.slice(0, 70))}</span>`;
+  return tag + ' ' + test;
+}
+function renderChannels() {
+  const q = $('#chanFilter').value.trim().toLowerCase();
+  $('#chanBody').innerHTML = chanRows.filter(c => c.name.toLowerCase().includes(q)).map(c => `<tr>
+    <td class="num">${c.number}</td>
+    <td>${c.logo ? `<img class="logo" src="${esc(c.logo)}?t=${Date.now()}" alt="">` : '<span class="logo empty"></span>'}
+      ${c.generic ? '<span class="tag bad" title="No logo file for this track yet; the generic logo is used">Generic</span>' : ''}
+      <button class="btn" data-logo="${esc(c.kind === 'info' ? 'info' : c.code)}" style="padding:3px 8px;font-size:12px">${c.generic ? 'Add' : 'Change'}</button></td>
+    <td>${esc(c.name)} ${c.kind === 'info' ? '<span class="tag">info</span>' : ''}</td>
+    <td>${esc(c.type)}</td><td class="num">${c.races}</td>
+    <td>${c.first ? esc(c.first + ' to ' + c.last) : esc(c.note)}</td><td>${esc(c.next_up)}</td>
+    <td>${healthCell(c)}</td>
+    <td>${c.stream_url ? `<a href="${esc(c.stream_url)}" target="_blank">open</a> <code class="mono" title="${esc(c.stream_url)}">${esc(c.stream_url.replace(/^https?:\/\/[^/]+/, ''))}</code>` : ''}</td></tr>`).join('');
+}
+$('#chanFilter').oninput = renderChannels;
+$('#chanBody').addEventListener('click', async e => {
+  const k = e.target.dataset.logo; if (k) { logoKey = k; $('#logoFile').click(); return; }
+  const t = e.target.dataset.test;
+  if (t) { e.target.disabled = true; e.target.textContent = 'Testing'; try { await post('/api/health/run', { code: t }); } catch (err) { toast('Test failed: ' + err.message); } await loadHealth(); renderChannels(); }
+});
+$('#healthBtn').onclick = async () => {
+  try { const r = await post('/api/health/run', {}); if (!r.started) toast(r.reason || 'Not started.'); } catch (err) { toast('Could not start: ' + err.message); }
+  await loadHealth(); renderChannels();
+};
+$('#logoFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f || !logoKey) return;
+  const fd = new FormData(); fd.append('file', f);
+  try { await api('/api/logo/' + encodeURIComponent(logoKey), { method: 'POST', body: fd }); } catch (err) { alert('Logo not saved: ' + err.message); }
+  e.target.value = ''; loadChannels();
+};
+
+/* ---------- guide ---------- */
+async function loadGuideChannels() {
+  const p = await api('/api/plan');
+  const cur = $('#guideChan').value;
+  $('#guideChan').innerHTML = p.channels.map(c => `<option value="${esc(c.id)}">${c.number}  ${esc(c.name)}</option>`).join('');
+  if (cur) $('#guideChan').value = cur;
+  loadGuide();
+}
+async function loadGuide() {
+  const id = $('#guideChan').value; if (!id) { $('#guideBody').innerHTML = '<tr><td colspan="3" class="note">No channels yet.</td></tr>'; return; }
+  const rows = await api('/api/guide/' + encodeURIComponent(id));
+  $('#guideBody').innerHTML = rows.map(r => `<tr><td>${esc(r.start)}</td><td>${esc(r.end)}</td>
+    <td><b>${esc(r.title)}</b> <span class="note">${esc(r.sub)}</span>
+    ${r.desc ? `<details><summary>Details</summary><div class="desc">${esc(r.desc)}</div></details>` : ''}</td></tr>`).join('');
+}
+$('#guideChan').onchange = loadGuide;
+
+/* ---------- settings ---------- */
+const sections = [
+  { title: 'TwinSpires', desc: 'The account and video page the app uses. Signing in by hand is the reliable way.', fields: [
+    ['username', 'Username', 'text'], ['password', 'Password', 'password'],
+    ['page', 'Race video page', 'text', 'The helper page the app keeps open to make its TwinSpires calls. Click VIDEO on a track, then copy the address. It must contain /bet/program/video/.', null, 'wide'],
+    ['--', 'Keeping the sign-in'],
+    ['keepalive_minutes', 'Reload the helper page every (minutes, 0 = never)', 'number', 'The TwinSpires page renews its own sign-in token when it loads. The app also saves the session so a browser or container restart does not sign you out. 5 to 1440.'],
+    ['notify_url', 'Send a message when the sign-in is lost or restored', 'text', 'An ntfy topic (https://ntfy.sh/your-topic), a Gotify /message?token= address, a Discord webhook, or any address that accepts a POST. Leave empty for none.', null, 'wide'],
+    ['vnc_url', 'Browser view address', 'text', 'Leave empty for http://<this host>:9199/vnc.html. Set it if you reach the browser view through a reverse proxy or another port.', null, 'wide'] ],
+    move: ['mvManual', 'mvAuto'] },
+  { title: 'Dispatcharr', desc: 'Where the channels are created, and how this app signs in and checks the connection.', fields: [
+    ['dispatcharr_url', 'Dispatcharr address', 'text', 'For example http://192.168.200.44:9191 or your proxy name.', null, 'wide'],
+    ['dispatcharr_auth', 'Sign in with', 'select', 'Username and password is recommended. Dispatcharr limits API key attempts, and a build makes many calls.', [['password', 'Username and password'], ['apikey', 'API key']]],
+    ['dispatcharr_user', 'Username', 'text'], ['dispatcharr_pass', 'Password', 'password'],
+    ['dispatcharr_key', 'API key', 'password'], ['group_name', 'Channel group name', 'text', 'This app only removes channels in this group that it made itself.'],
+    ['stream_profile', 'Dispatcharr stream profile for new channels', 'text', 'Name (or number) of a stream profile in Dispatcharr, for example the one that uses your NVIDIA card. Blank = Dispatcharr\'s default. Applied to race channels only, not the info channel, when channels are created: use Rebuild everything to apply a change. A profile that crops or scales to a fixed size will also hit HD feeds.'],
+    ['dispatcharr_check_minutes', 'Check the Dispatcharr connection every (minutes, 0 = never)', 'number', 'A light background check (sign in and ask for one channel). The result shows on the Dashboard.'],
+    ['public_url', 'This page\'s address as Dispatcharr sees it', 'text', 'Used in stream, logo and guide addresses.'],
+    ['sync_daily', 'Rebuild the channels in Dispatcharr automatically after each daily refresh', 'check'] ],
+    extra: '<div class="actions wide"><button class="btn" id="dTest">Test connection</button></div><pre id="dOut" class="hidden wide"></pre>' },
+  { title: 'Channels and tracks', desc: 'Which tracks get a channel, and the numbers they can use.', fields: [
+    ['range_start', 'First channel number', 'number'], ['range_end', 'Last channel number', 'number'],
+    ['info_name', 'Info channel name', 'text'],
+    ['countries', 'Countries to include', 'text', 'Comma separated, as TwinSpires lists them (USA, CAN). Leave empty for all.'],
+    ['us_state', 'Your state code', 'text', 'Sent to TwinSpires when loading the track list.'],
+    ['exclude_regex', 'Leave out tracks whose name matches', 'text', 'A pattern. Leave empty to leave nothing out.'],
+    ['always_include', 'Always include these tracks (codes)', 'text', 'Comma separated codes such as kyo,swn. Normally set with the Add button on the Tracks tab.', null, 'wide'],
+    ['info_channel', 'Make the first channel an info channel listing every track', 'check'],
+    ['include_harness', 'Include harness tracks', 'check'] ] },
+  { title: 'Streams and video', desc: 'How live streams are prepared and checked, what happens to tracks with no video, and cropping.', fields: [
+    ['--', 'Health checks'],
+    ['stream_health', 'Keep live streams ready and check them while races are on', 'check', 'While a track is racing the app looks its stream up ahead of time (so the first tune starts fast) and checks that it sends a picture. Results show on the Channels tab. Turn off to look streams up only when someone tunes in.'],
+    ['hide_dead_streams', 'Take channels out of Dispatcharr when their track has no video', 'check', 'If a live channel shows no video on three checks in a row (at least 15 minutes apart), it is removed from Dispatcharr and put back on its own as soon as a check finds video. Needs the stream checks above and a build already done today.'],
+    ['warm_ahead_minutes', 'Start getting a stream ready this many minutes before its first race', 'number'],
+    ['--', 'Playback'],
+    ['max_streams', 'Most streams at once (0 = no limit)', 'number', 'Extra tunes are refused while this many are playing, so TwinSpires never sees more streams from your account than you want.'],
+    ['stream_stall_seconds', 'Restart a stream that sends nothing for (seconds)', 'number', 'The app gets a fresh address and restarts the feed while the player is still connected. 8 to 120.'],
+    ['block_helper_video', 'Do not play video in the helper page', 'check', 'The helper page is a TwinSpires video page; this stops it downloading video in the background. Turn off only if stream lookups stop working after updating.'],
+    ['--', 'Picture'],
+    ['crop_borders', 'Cut the black bars off standard-quality feeds in this app', 'check', 'Turn off to pass them through untouched and crop in a Dispatcharr stream profile instead (it can use your graphics card).'],
+    ['crop_use_gpu', 'Use the NVIDIA card to cut the black bars', 'check', 'Needs the NVIDIA lines in docker-compose.yml. Test it first at /api/gpu_test on this app (it should say the card encoded a test picture). If the card fails to start, the app falls back to the CPU on its own. Only applies when the setting above is on.'] ] },
+  { title: 'Guide and schedule', desc: 'When the racing day starts, when the app refreshes, and when to pause.', fields: [
+    ['timezone', 'Timezone', 'text', 'For example America/Denver.'], ['run_time', 'Daily refresh time', 'text', 'Local time, for example 06:00. Set it at or just after the hour below.'],
+    ['day_start_hour', 'Racing day starts at (hour, 0-23)', 'number', 'The guide and channels run from this hour to the same hour the next day. With 6, races after midnight stay on the previous day\'s guide until 6 AM, so nothing goes blank overnight.'],
+    ['last_race_minutes', 'Length of the last race of the day (minutes)', 'number'],
+    ['refresh_minutes', 'Reload the track list during the day every (minutes, 0 = only once a day)', 'number', 'Picks up changed post times, cancelled cards and late-added tracks. The guide updates by itself; Dispatcharr is only updated if the daily build is on and a channel was added or dropped.'],
+    ['auto_paused', 'Pause all automatic runs (daily refresh and daily Dispatcharr build)', 'check'] ] },
+  { title: 'Logos', desc: 'Where Dispatcharr finds track logos. Uploads and generic logos are managed on the Tracks tab.', fields: [
+    ['logo_base_url', 'Logo address (your file server)', 'text', 'Folder address Dispatcharr can reach, for example http://192.168.200.44:8080/logos . Files are named by track code, such as fpk.png. Leave empty to use only logos uploaded here.', null, 'wide'] ] },
+];
+let cfg = {};
+async function loadSettings() {
+  cfg = await api('/api/config');
+  $('#manualView').href = vncUrl(cfg);
+  const box = $('#signinBox');
+  ['mvManual', 'mvAuto'].forEach(i => box.appendChild($('#' + i)));
+  $('#settingsBands').innerHTML = sections.map(sec => `<div class="band"><div class="side"><h3>${sec.title}</h3><p>${esc(sec.desc || '')}</p></div><div class="fields">` + sec.fields.map(([k, label, type, help, opts, cls]) => {
+    if (k === '--') return `<h4 class="sub">${esc(label)}</h4>`;
+    const id = 'f_' + k, hp = help ? `<small>${esc(help)}</small>` : '';
+    if (type === 'check') return `<div class="t wide"><input type="checkbox" id="${id}" ${cfg[k] ? 'checked' : ''}><div><label for="${id}">${esc(label)}</label>${hp}</div></div>`;
+    let inp;
+    if (type === 'select') inp = `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${cfg[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    else if (type === 'password') inp = `<input id="${id}" type="password" autocomplete="new-password" placeholder="${cfg[k + '_set'] ? '(saved, leave blank to keep)' : ''}">`;
+    else inp = `<input id="${id}" type="${type}" value="${esc(cfg[k])}">`;
+    return `<div class="f${cls ? ' ' + cls : ''}"><label for="${id}">${esc(label)}</label>${inp}${hp}</div>`;
+  }).join('') + (sec.move || []).map(i => `<div class="wide" data-move="${i}"></div>`).join('') + (sec.extra || '') + '</div></div>').join('');
+  document.querySelectorAll('[data-move]').forEach(sl => sl.replaceWith($('#' + sl.dataset.move)));
+  const t = $('#dTest');
+  if (t) t.onclick = async () => {
+    t.disabled = true; const o = $('#dOut'); o.classList.remove('hidden'); o.textContent = 'Testing. Save any changes first.';
+    try { const r = await api('/api/dispatcharr/test', { method: 'POST' }); o.textContent = JSON.stringify(r, null, 2); }
+    catch (e) { o.textContent = 'Failed: ' + e.message; }
+    t.disabled = false;
+  };
+}
+function collect() {
+  const out = {};
+  sections.forEach(sec => sec.fields.forEach(([k, , type]) => {
+    const el = $('#f_' + k); if (!el) return;
+    out[k] = type === 'check' ? el.checked : el.value;
+  }));
+  return out;
+}
+async function save(thenLogin) {
+  const m = $('#saveMsg'); m.textContent = 'Saving...';
+  try {
+    const r = await post('/api/config', collect());
+    m.textContent = (r.saved.length ? 'Saved. ' : 'Nothing changed. ') + (r.warnings || []).join(' ');
+    if (thenLogin) { await post('/api/login_now'); m.textContent += ' Login started; check the Dashboard in about 30 seconds.'; }
+    loadSettings();
+  } catch (e) { m.textContent = 'Not saved: ' + e.message; }
+}
+$('#saveBtn').onclick = () => save(false);
+$('#saveLoginBtn').onclick = () => save(true);
+$('#manualView').href = vncUrl(null);
+$('#manualOpenBtn').onclick = async () => {
+  const m = $('#manualMsg'), b = $('#manualOpenBtn');
+  b.disabled = true; m.textContent = 'Opening the TwinSpires page in the container\'s browser (up to a minute if the browser has to restart)...';
+  try {
+    const r = await post('/api/manual_login/open');
+    const d = r.display || {};
+    m.textContent = 'Browser opened. Click step 2, sign in to TwinSpires in that window, then click step 3.'
+      + (d.ok === false ? ' Note: the browser view was restarting; if it does not connect, wait 10 seconds and reload it.' : '');
+  } catch (e) { m.textContent = 'Could not open: ' + e.message + ' Try "Restart browser", then step 1 again.'; }
+  b.disabled = false;
+};
+$('#browserRestartBtn').onclick = async () => {
+  const m = $('#manualMsg'), b = $('#browserRestartBtn');
+  b.disabled = true; m.textContent = 'Restarting the browser (about 30 seconds)...';
+  try { const r = await post('/api/browser/restart'); const g = r.signin || {}; m.textContent = 'Browser restarted. ' + (g.ok ? 'Still signed in.' : 'Not signed in: use steps 1 to 3. ' + (g.detail || '')); }
+  catch (e) { m.textContent = 'Restart failed: ' + e.message; }
+  b.disabled = false;
+};
+$('#notifyTestBtn').onclick = async () => {
+  const m = $('#manualMsg'); m.textContent = 'Sending (save settings first)...';
+  try { const r = await post('/api/notify/test'); m.textContent = r.ok ? 'Test notification sent.' : 'Not sent: ' + r.detail; }
+  catch (e) { m.textContent = 'Not sent: ' + e.message; }
+};
+$('#manualDoneBtn').onclick = async () => {
+  const m = $('#manualMsg');
+  m.textContent = 'Checking with TwinSpires...';
+  try {
+    const r = await post('/api/manual_login/close'), g = r.signin || {};
+    m.textContent = g.ok ? 'Signed in. TwinSpires accepts this browser.'
+      : 'Finished, but TwinSpires still says not signed in. ' + (g.detail || '');
+  } catch (e) { m.textContent = 'Could not finish: ' + e.message; }
+};
+$('#signinCheckBtn').onclick = async () => {
+  const m = $('#manualMsg'); m.textContent = 'Checking with TwinSpires...';
+  try {
+    const g = await post('/api/signin/check');
+    m.textContent = (g.ok ? 'Signed in. ' : 'Not signed in. ') + (g.detail || '');
+  } catch (e) { m.textContent = 'Could not check: ' + e.message; }
+};
+
+/* ---------- debug ---------- */
+async function loadEvents() { try { $('#events').textContent = (await api('/api/events')).join('\n') || 'No events yet.'; } catch (e) {} }
+async function loadFiles() {
+  try {
+    const f = await api('/api/debug_files');
+    $('#files').innerHTML = f.length ? f.map(x => `<a class="chip" href="/debug/${encodeURIComponent(x.name)}" target="_blank">${esc(x.name)}<small>${x.bytes >= 1024 ? Math.round(x.bytes / 1024) + ' KB' : x.bytes + ' bytes'}</small></a>`).join('') : '<span class="note">No saved files yet.</span>';
+  } catch (e) {}
+}
+function dbgArgs() { return `code=${encodeURIComponent($('#dbgCode').value.trim())}&type=${$('#dbgType').value}`; }
+$('#dbgCode').oninput = $('#dbgType').onchange = () => { $('#dbgPlay').href = `/stream/${$('#dbgType').value}/${encodeURIComponent($('#dbgCode').value.trim())}`; };
+async function dbg(path, label) {
+  const o = $('#dbgOut'); o.textContent = label + ' (can take up to a minute)...';
+  try { o.textContent = JSON.stringify(await api(path + dbgArgs()), null, 2); } catch (e) { o.textContent = 'Failed: ' + e.message; }
+}
+$('#eventsRefresh').onclick = loadEvents;
+$('#dbgResolve').onclick = () => dbg('/api/resolve_track?', 'Looking up the stream');
+$('#dbgCheck').onclick = () => dbg('/api/check_track?', 'Reading video data for a few seconds');
+
+/* ---------- version ---------- */
+let verInfo = null;
+async function loadVersion() {
+  try { verInfo = await api('/api/version'); $('#verText').textContent = 'v' + verInfo.version; $('#verBtn').title = 'Version ' + verInfo.version + (verInfo.date ? ' (' + verInfo.date + ')' : '') + ' - change history'; }
+  catch (e) { $('#verText').textContent = 'v?'; }
+}
+$('#verBtn').onclick = () => {
+  if (!verInfo) return;
+  $('#verTitle').textContent = 'Race Channels v' + verInfo.version + (verInfo.date ? ' - ' + verInfo.date : '');
+  $('#verBody').innerHTML = verInfo.releases.map((r, i) => `<details class="rel" ${i === 0 ? 'open' : ''}><summary>v${esc(r.version)}${r.date ? `<span class="d">${esc(r.date)}</span>` : ''}</summary>
+    <ul>${r.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('') || '<p class="note">No change history found.</p>';
+  $('#verModal').classList.remove('hidden');
+};
+$('#verClose').onclick = () => $('#verModal').classList.add('hidden');
+$('#verModal').addEventListener('click', e => { if (e.target.id === 'verModal') $('#verModal').classList.add('hidden'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#verModal').classList.add('hidden'); });
+loadVersion();
+
+/* ---------- start ---------- */
+showTab((location.hash || '#dashboard').slice(1));
+setInterval(() => {
+  const t = (location.hash || '#dashboard').slice(1);
+  if (document.hidden) return;
+  if (t === 'dashboard') loadStatus();
+  if (t === 'debug') loadEvents();
+}, 8000);
+</script>
+<div id="toast" role="status"></div>
+<script>
+let toastTimer = null;
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.display = 'none'; }, 9000); }
+</script>
+</body>
+</html>

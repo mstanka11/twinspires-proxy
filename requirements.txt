@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+httpx
+python-multipart
+playwright==1.49.0
+tzdata
+pillow

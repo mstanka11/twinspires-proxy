@@ -1,0 +1,93 @@
+# Changelog
+
+Race Channels keeps its version history in this file. The newest release is the first `## ` heading; the app reads
+its version number from there and shows it (with this list) from the version badge in the page header.
+
+**To make a new release:** add a new section at the TOP of the list, in the form `## 1.1.0 - 2026-11-02`, with a
+bullet for each change, then rebuild the container. The date is optional.
+
+- Fix or small tweak: raise the last number (1.0.0 to 1.0.1).
+- New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
+- Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
+
+## 2.0.0 - 2026-12-12
+- Sign-in that stays put: the app saves the TwinSpires session and puts it back whenever Chrome or the container restarts, so a restart no longer signs you out.
+- The helper page is reloaded every 20 minutes (setting) so TwinSpires renews its own sign-in token, and the sign-in is checked every hour instead of every 6 hours. The Dashboard shows when the token is due for renewal.
+- Notifications: set an ntfy, Gotify, Discord or webhook address to get a message when the sign-in is lost and when it works again.
+- Signing in by hand always works: a crashed Chrome is noticed and replaced, every browser step has a time limit (a hung step restarts the browser instead of blocking everything), "Open the sign-in browser" pauses background work and replaces a stuck browser, and a new "Restart browser" button.
+- The virtual screen and the browser view (VNC) are restarted automatically if they stop. The Dashboard shows whether the browser view is ready. The browser view address can be set for reverse proxies.
+- tini now runs as process 1 and cleans up finished Chrome and ffmpeg processes, which could pile up until Chrome no longer started. The container restarts by itself (unless-stopped) and has a Docker health check.
+- Streams are watched: if a feed stalls or ends while someone is watching, the app gets a fresh address and restarts it; when the player disconnects, the feed is stopped straight away. New "Playing now" list on the Dashboard with Stop buttons, and an optional limit on streams at once.
+- Two tunes of the same channel no longer race each other (the second one could get a silent HD feed). The browser is only held for the TwinSpires calls, so one slow stream lookup no longer holds up the others.
+- The helper page no longer plays video in the container's Chrome (saves bandwidth and memory). Setting to turn this off.
+- The stream service version is learned from the website's own player, and a normal HLS playlist is played if TwinSpires ever switches to one.
+- The track list is reloaded every hour during the day (setting) to pick up changed post times, cancelled cards and late tracks. Broken records in the list are skipped instead of breaking the day.
+- Stream checks reuse a stream that is playing instead of opening a second connection, and no channel is removed when every check fails at once (that points at TwinSpires or the sign-in, not the tracks).
+- Saved diagnostic files no longer contain the stream hash or user id.
+- GitHub and Portainer: a GitHub Actions workflow builds the image to ghcr.io, and docker-compose.portainer.yml runs it from Portainer. README moved to the top of the project; see docs/DEPLOYMENT.md. Manual step: the data folder is now set with DATA_PATH.
+
+## 1.3.0 - 2026-10-18
+- The Debug page uses the same bands as Settings. The tools are now cards with a short description each, the saved files are shown as buttons with their sizes, and the events list has a Refresh button.
+- New card on the Debug page to run the NVIDIA card test.
+
+## 1.2.0 - 2026-10-18
+- The Settings page now uses the full page width, with one band for each area: TwinSpires, Dispatcharr, Channels and tracks, Streams and video, Guide and schedule, and Logos.
+- The sign-in buttons now sit inside the TwinSpires band and the Test connection button inside the Dispatcharr band.
+- The stream profile, connection check and page address settings moved into the Dispatcharr band.
+
+## 1.1.1 - 2026-10-18
+- The harness tracks setting no longer says "not working yet".
+
+## 1.1.0 - 2026-10-18
+- Option to cut the black bars on the NVIDIA card (NVENC) instead of the CPU. If the card cannot start, the feed still plays on the CPU and the app does not retry the card for 10 minutes.
+- /api/gpu_test encodes two seconds of test picture on the card and says whether the container can use it.
+
+## 1.0.1 - 2026-10-18
+- Channels with no video now read "No video, removal pending" once they reach three checks, instead of a count that kept going past 3 of 3.
+
+## 1.0.0 - 2026-10-18
+- Version number and change history built in: a version badge in the page header opens this list.
+- Everything below is part of this first numbered release; earlier steps are listed as 0.x versions.
+
+## 0.9.0 - 2026-10-18
+- Live streams are looked up and checked in the background while their races are on, so the first tune starts faster and feeds with no picture show up before you try them. New "Stream health" column on the Channels tab and a "Live streams" line on the Dashboard.
+- A channel whose track has no video (three checks in a row, at least 15 minutes apart) is taken out of Dispatcharr and put back automatically when video returns. Setting to turn it off.
+- The Dispatcharr connection is checked every few minutes and the result (with how long it has been down) shows on the Dashboard. Setting for the interval.
+- Standard-quality feeds are only measured for black bars when "Cut the black bars" is on.
+
+## 0.8.0 - 2026-10-18
+- Generic logo for any track without its own logo, with separate thoroughbred and harness versions (built-in pictures, or upload / host default.png, default-thoroughbred.png, default-harness.png). Marked "Generic" on the Channels and Tracks tabs.
+- Every guide programme now carries the channel logo as its program art.
+- The racing day now runs from a set hour (default 6 AM) to the same hour the next day, and the daily refresh defaults to 06:00, so late overseas races no longer leave the guide empty after midnight.
+- Cleaner guide text: race types spelled out (Claiming, Maiden Special Weight and so on), tidy distances and names, "Race 3 of 9, post time" opening line.
+- Setting to put a Dispatcharr stream profile (for example your NVIDIA one) on the race channels when they are created.
+
+## 0.7.0
+- Same-day rebuilds only add, remove or keep what changed, which cuts Dispatcharr requests a lot. "Rebuild everything" does a full rebuild.
+- Hand-picked tracks: Add / Remove buttons on the Tracks tab (tab renamed from Logos) bring in a track that the current settings filter out.
+- Browser tab icon (favicon) support, with a built-in default.
+- README, deployment guide and .gitignore added.
+
+## 0.6.0
+- If a feed's HD picture sends nothing, the app falls back to standard quality and remembers that for the rest of the day.
+- Black bars baked into standard-quality pictures are detected and cropped. "Cut the black bars" setting so the crop can be done in a Dispatcharr stream profile instead.
+
+## 0.5.0
+- International tracks through a "countries to include" setting.
+- Call log of every request this app sends to Dispatcharr (Debug / API), used to prove what is and is not hitting its rate limit.
+
+## 0.4.0
+- Logo registry of every track TwinSpires has listed, the logos table with upload, a CSV export, and logos read from your own file server (for example Caddy).
+- "Send logos to Dispatcharr" updates existing channels without a rebuild.
+
+## 0.3.0
+- Request pacing, rate-limit handling and bulk deletes when talking to Dispatcharr; API-key mode stops at the first rate-limit reply.
+- Pause switch for all automatic runs; clearer refresh errors with a retry.
+- Info channel with a redrawn picture of today's tracks and times, starting quickly.
+
+## 0.2.0
+- Push to Dispatcharr: preview, build and remove. Creates the channel group, custom streams, channels, guide source and logos, with username/password or API-key sign-in.
+- Safety rules: only this app's own channels are ever removed, and a build refuses if other channels use numbers in the range.
+
+## 0.1.0
+- First working version: TwinSpires sign-in in the container's browser, daily track list, one channel per track playing through ffmpeg as MPEG-TS, an XMLTV guide, a daily schedule and the web interface.

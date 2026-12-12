@@ -1,0 +1,18 @@
+# Runtime data: settings (including passwords), the signed-in browser profile, logos, diagnostics
+data/
+
+# Local secrets and overrides
+.env
+docker-compose.override.yml
+
+# Python and editor leftovers
+__pycache__/
+*.pyc
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Portainer / compose local values
+stack.env

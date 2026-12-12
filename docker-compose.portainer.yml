@@ -1,0 +1,28 @@
+# Portainer stack: pulls the image that GitHub builds (see .github/workflows/docker-image.yml).
+#
+# In Portainer: Stacks > Add stack > Repository, point it at your GitHub repository, set
+# "Compose path" to docker-compose.portainer.yml, and add these environment variables:
+#   IMAGE         ghcr.io/<your-github-name-in-lower-case>/twinspires-proxy:latest
+#   DATA_PATH     an absolute folder on the server, for example /mnt/user/appdata/twinspires-proxy
+#   VNC_PASSWORD  the password for the browser view
+#
+# DATA_PATH must be an absolute path. A relative path (./data) would live inside Portainer's own copy of the
+# repository and could be lost when the stack is redeployed, taking the TwinSpires sign-in with it.
+services:
+  twinspires-proxy:
+    image: ${IMAGE:?set IMAGE to ghcr.io/<your-github-name>/twinspires-proxy:latest}
+    container_name: twinspires-proxy
+    restart: unless-stopped
+    ports:
+      - "9198:8080"          # web interface, guide and streams   http://HOST:9198
+      - "9199:6080"          # browser view for signing in         http://HOST:9199/vnc.html
+    environment:
+      - VNC_PASSWORD=${VNC_PASSWORD:?set VNC_PASSWORD}
+    volumes:
+      - ${DATA_PATH:?set DATA_PATH to an absolute folder}:/data
+    shm_size: "512m"
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.5
+    pids_limit: 600
+    # Intentionally NOT on gluetun: requests must leave from your home IP.
