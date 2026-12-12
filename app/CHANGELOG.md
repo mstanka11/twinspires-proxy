@@ -10,6 +10,10 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.5.1 - 2026-12-12
+- The browser view (for signing in) now opens through this page's own address, at /vnc/, so it works through a reverse proxy domain and over https as well as from http://IP:9198. Before, the link always added port 9199 to whatever address the page was opened with, which fails through a proxy. The proxy needs websockets support turned on. Port 9199 still works.
+- New dependency: websockets (for the browser view's connection through the page). Rebuild the image to pick it up (the GitHub build does this).
+
 ## 2.5.0 - 2026-12-12
 - Music fill for race channels (Settings > Music > Race channels): the race board's music plays under each race channel and turns itself down whenever the track has sound (a race call, the announcer), coming back up within about two seconds when it goes quiet. Crowd noise below the threshold does not turn it down. A feed with no sound at all plays the music instead (found automatically and remembered for the day). Per-track lists for "always music" and "never music", a volume and a threshold setting. The picture is still copied or cropped as before; only the sound is re-encoded when music is mixed in.
 - The Dashboard's Playing now list shows each stream's sound: track, track + music fill, or music.

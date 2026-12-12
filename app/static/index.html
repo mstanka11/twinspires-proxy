@@ -424,7 +424,7 @@ function signinInfo(s) {
   else if (/waiting|running|FAILED/i.test(s.login || '')) text += ' - ' + s.login;
   return { cls, text, tip };
 }
-function vncUrl(s) { return (s && s.vnc_url) || ('http://' + location.hostname + ':9199/vnc.html?autoconnect=1&resize=scale'); }
+function vncUrl(s) { return (s && s.vnc_url) || (location.origin + '/vnc/vnc.html?autoconnect=1&resize=scale&path=vnc/websockify'); }
 async function loadPlaying() {
   let r; try { r = await api('/api/streams'); } catch (e) { return; }
   const rows = r.streams || [];
@@ -698,7 +698,7 @@ const sections = [
     ['--', 'Keeping the sign-in'],
     ['keepalive_minutes', 'Reload the helper page every (minutes, 0 = never)', 'number', 'The TwinSpires page renews its own sign-in token when it loads. The app also saves the session so a browser or container restart does not sign you out. 5 to 1440.'],
     ['notify_url', 'Send a message when the sign-in is lost or restored', 'text', 'An ntfy topic (https://ntfy.sh/your-topic), a Gotify /message?token= address, a Discord webhook, or any address that accepts a POST. Leave empty for none.', null, 'wide'],
-    ['vnc_url', 'Browser view address', 'text', 'Leave empty for http://<this host>:9199/vnc.html. Set it if you reach the browser view through a reverse proxy or another port.', null, 'wide'] ],
+    ['vnc_url', 'Browser view address', 'text', 'Leave empty to open the browser view through this page\'s own address (/vnc/), which works directly and through a reverse proxy (turn on websockets support in the proxy). Only set it to use a different address, for example the old http://<host>:9199/vnc.html.', null, 'wide'] ],
     move: ['mvManual', 'mvAuto'] },
   { title: 'Dispatcharr', desc: 'Where the channels are created, and how this app signs in and checks the connection.', fields: [
     ['dispatcharr_url', 'Dispatcharr address', 'text', 'For example http://192.168.200.44:9191 or your proxy name.', null, 'wide'],

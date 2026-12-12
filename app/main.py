@@ -7,8 +7,10 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, File, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+import os
+
+from fastapi import FastAPI, File, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from app import browser, dispatcharr, guide, logos, tracks
 from app.core import (BOOL_KEYS, CALLS, DEBUG, DEFAULT_CFG, EVENTS, INT_KEYS, LOGOS, SECRET_KEYS, STATIC_INDEX,
@@ -166,6 +168,79 @@ async def api_set_config(request: Request):
         log("settings saved: " + ", ".join(k for k in upd if k not in SECRET_KEYS)
             + (" + secrets" if any(k in SECRET_KEYS for k in upd) else ""))
     return {"saved": sorted(k for k in upd if k not in SECRET_KEYS), "warnings": warnings}
+
+
+# ---- browser view through this page's own address (works behind a reverse proxy) -----------------------------
+# The browser view (noVNC) is served at /vnc/ on the same address and port as this page, and its connection to the
+# VNC server is bridged here, so it works from http://IP:9198, from a proxy domain and over https alike. The VNC
+# password still protects it. (Port 9199 keeps working too.)
+
+NOVNC_DIR = Path(os.getenv("NOVNC_DIR", "/usr/share/novnc"))
+VNC_TARGET = os.getenv("VNC_TARGET", "127.0.0.1:5900")
+
+
+@app.get("/vnc")
+@app.get("/vnc/")
+def vnc_home():
+    return RedirectResponse("/vnc/vnc.html?autoconnect=1&resize=scale&path=vnc/websockify")
+
+
+@app.websocket("/vnc/websockify")
+async def vnc_bridge(ws: WebSocket):
+    """Carry the browser view's connection to the VNC server inside the container (what websockify does)."""
+    wanted = [p.strip() for p in (ws.headers.get("sec-websocket-protocol") or "").split(",") if p.strip()]
+    await ws.accept(subprotocol="binary" if "binary" in wanted else None)
+    host, _, port = VNC_TARGET.rpartition(":")
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, int(port)), 5)
+    except Exception as e:  # noqa
+        log(f"browser view: the VNC server is not answering ({str(e)[:80]}); it restarts on its own in a few seconds")
+        await ws.close(code=1011)
+        return
+
+    async def to_vnc():
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                data = msg.get("bytes") if msg.get("bytes") is not None else (msg.get("text") or "").encode()
+                writer.write(data)
+                await writer.drain()
+        except (WebSocketDisconnect, ConnectionError, RuntimeError):
+            pass
+
+    async def to_browser():
+        try:
+            while True:
+                data = await reader.read(65536)
+                if not data:
+                    break
+                await ws.send_bytes(data)
+        except (WebSocketDisconnect, ConnectionError, RuntimeError):
+            pass
+
+    tasks = [asyncio.create_task(to_vnc()), asyncio.create_task(to_browser())]
+    await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    for t in tasks:
+        t.cancel()
+    try:
+        writer.close()
+    except Exception:  # noqa
+        pass
+    try:
+        await ws.close()
+    except Exception:  # noqa
+        pass
+
+
+@app.get("/vnc/{name:path}")
+def vnc_files(name: str):
+    """noVNC's own page and scripts."""
+    p = (NOVNC_DIR / name).resolve()
+    if not str(p).startswith(str(NOVNC_DIR.resolve())) or not p.is_file():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return FileResponse(p)
 
 
 # ---- TwinSpires sign-in -------------------------------------------------------------

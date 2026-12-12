@@ -176,8 +176,8 @@ When you do have to sign in again (Settings -> TwinSpires):
    seconds and start again at step 1. The virtual screen and the VNC server restart by themselves if they stop.
 3. **I'm signed in: finish.** The session is checked with TwinSpires and saved.
 
-If you reach the app through a reverse proxy, set **Browser view address** (`vnc_url`) so the link points at the right
-place.
+The browser view opens through the app's own address (`/vnc/`), so it works from `http://IP:9198` and through a
+reverse proxy domain alike (turn on websockets support in the proxy).
 
 ## Daily use
 
@@ -240,7 +240,7 @@ All settings are saved in `data/config.json`. Passwords and keys are never shown
 | `warm_ahead_minutes` | `20` | How long before a track's first race its stream is made ready |
 | `keepalive_minutes` | `20` | Reload the helper page this often so TwinSpires renews the sign-in token (`0` = off) |
 | `notify_url` | blank | ntfy topic, Gotify `/message?token=` address, Discord webhook or any POST address for sign-in alerts |
-| `vnc_url` | blank | Browser view address; blank means `http://<this host>:9199/vnc.html` |
+| `vnc_url` | blank | Browser view address; blank means this page's own address at `/vnc/` (works behind a reverse proxy) |
 | `block_helper_video` | on | Stop the helper page from downloading video in the container's Chrome |
 | `max_streams` | `0` | Most streams served at once (`0` = no limit); extra tunes get HTTP 503 |
 | `stream_stall_seconds` | `20` | A stream sending nothing this long gets a fresh address and is restarted |
@@ -604,6 +604,7 @@ All endpoints are unauthenticated (see [Security notes](#security-notes)).
 | `GET /api/events`, `/api/debug_files`, `/debug/{file}` | Recent events and saved diagnostic files |
 | `GET /api/lookup_diag`, `/api/net_log`, `/api/cred_check` | Further diagnostics |
 | `POST /api/manual_login/open`, `/api/manual_login/close`, `/api/login_now`, `/api/signin/check` | TwinSpires sign-in |
+| `GET /vnc/` (noVNC page), `WS /vnc/websockify` | The browser view through this page's own address (works behind a reverse proxy) |
 
 ## Data folder
 
@@ -630,7 +631,10 @@ signing in to TwinSpires again.
 
 You can put the web interface behind Nginx Proxy Manager or similar with a wildcard certificate:
 
-- Forward to `http://HOST:9198`, enable websockets, force SSL.
+- Forward to `http://HOST:9198`, **turn on Websockets Support**, force SSL.
+- The browser view for signing in opens through the same address, at `https://your.domain/vnc/` (it carries the VNC
+  connection over the page's own port), so no separate proxy entry or port 9199 is needed. It still asks for the
+  `VNC_PASSWORD`. Leave Settings -> Browser view address empty to use it.
 - Add `proxy_read_timeout 300s;` and `proxy_send_timeout 300s;`: a build or refresh can take a minute or two.
 - Leave **Public URL** set to the direct `http://HOST:9198` address so Dispatcharr keeps talking to the app directly.
 - Keep it reachable only from your own network, or put an access list in front of it.
@@ -715,7 +719,7 @@ twinspires-proxy/
   docker-compose.portainer.yml  run the GitHub-built image from Portainer
   .github/workflows/docker-image.yml  builds the image and publishes it to ghcr.io
   start.sh                starts (and keeps running) the virtual display and VNC view, then the app
-  requirements.txt        fastapi, uvicorn, httpx, python-multipart, playwright, tzdata, pillow
+  requirements.txt        fastapi, uvicorn, websockets, httpx, python-multipart, playwright, tzdata, pillow
   docs/
     DEPLOYMENT.md         GitHub + Portainer, updating, rollback
   app/
