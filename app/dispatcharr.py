@@ -353,6 +353,61 @@ async def _refresh_epg(api, src_id, want_ids, wait=120):
     return by_tvg
 
 
+# ---------------------------------------------------------------- stream profile on our channels
+
+async def _find_profile(api, cfg, rep):
+    """The Dispatcharr stream profile named in Settings: (id, name), or (None, '') when blank or not found.
+    Every reason it was not used is reported, so a typed name is never silently ignored."""
+    want = (cfg.get("stream_profile") or "").strip()
+    if not want:
+        return None, ""
+    try:
+        profs = await api.all("/api/core/streamprofiles/", what="stream profile list")
+    except Exception as e:  # noqa
+        rep["problems"].append(f"Could not read Dispatcharr's stream profiles ({str(e)[:160]}); the stream profile "
+                               f"'{want}' was not applied.")
+        return None, ""
+    if not profs:
+        rep["problems"].append(f"Dispatcharr returned no stream profiles, so '{want}' was not applied.")
+        return None, ""
+    hit = next((x for x in profs if str(x.get("id")) == want or (x.get("name") or "").strip().lower() == want.lower()), None)
+    if not hit:
+        rep["problems"].append(f"Stream profile '{want}' was not found in Dispatcharr, so it was not applied. Available: "
+                               + ", ".join(str(x.get("name", "?")) for x in profs) + ".")
+        return None, ""
+    if hit.get("is_active") is False:
+        rep["problems"].append(f"Stream profile '{hit.get('name')}' is switched off (inactive) in Dispatcharr; "
+                               "switch it on there or channels may fall back to the default.")
+    return hit["id"], hit.get("name") or want
+
+
+def _profile_of(ch):
+    v = ch.get("stream_profile_id", ch.get("stream_profile"))
+    return v.get("id") if isinstance(v, dict) else v
+
+
+async def _apply_profile(api, chans, pid, name, rep):
+    """Put stream profile pid on existing Dispatcharr channels (not the info channel) that do not have it yet,
+    then read the channels back to confirm Dispatcharr kept it."""
+    targets = [c for c in chans if str(c.get("tvg_id") or "") != "ts-info"]
+    todo = [c for c in targets if _profile_of(c) != pid]
+    if todo:
+        body = [{"id": c["id"], "stream_profile_id": pid} for c in todo]
+        r = await api.call("PATCH", "/api/channels/channels/edit/bulk/", json=body, expect=None, what="set stream profile")
+        if r.status_code not in (200, 201, 204):           # fall back to one channel at a time
+            for u in body:
+                await api.call("PATCH", f"/api/channels/channels/{u['id']}/", json={"stream_profile_id": pid},
+                               what="set stream profile")
+        ids = {c["id"] for c in targets}
+        fresh = [c for c in await api.all("/api/channels/channels/", what="channel list") if c.get("id") in ids]
+        wrong = [c for c in fresh if _profile_of(c) != pid]
+        if wrong:
+            rep["problems"].append(f"Dispatcharr did not keep stream profile '{name}' on {len(wrong)} of {len(targets)} "
+                                   "channel(s); see /debug/dispatcharr_sync.json for its replies.")
+            return len(targets) - len(wrong)
+    return len(targets)
+
+
 async def build(cfg, plan, logo_fn, dry=False, full=False):
     """Build today's channels. Same day as an earlier finished build: keep, add, remove only what changed
     (full=True rebuilds everything). Returns a report; raises nothing."""
@@ -404,7 +459,10 @@ async def build(cfg, plan, logo_fn, dry=False, full=False):
                                   "first": plan["channels"][0]["number"], "last": plan["channels"][-1]["number"]}
             if stray:
                 rep["problems"].append(f"{len(stray)} other channel(s) in group '{cfg['group_name']}' were left alone.")
+            profile_id, profile_name = await _find_profile(api, cfg, rep)
             if dry:
+                if profile_id is not None:
+                    step(f"Would use stream profile '{profile_name}' on every race channel")
                 if same_day:
                     step(f"Would keep {len(keep)} channel(s) already built today, add {len(add)}, remove {len(gone)}")
                 else:
@@ -433,20 +491,6 @@ async def build(cfg, plan, logo_fn, dry=False, full=False):
             if add:
                 logos = await api.all("/api/channels/logos/", what="logo list")
                 logo_by_url = {x.get("url"): x["id"] for x in logos}
-            profile_id = None
-            want = (cfg.get("stream_profile") or "").strip()
-            if want and add:
-                try:
-                    profs = await api.all("/api/core/streamprofiles/", what="stream profile list")
-                except Exception as e:  # noqa
-                    profs = []
-                    rep["problems"].append(f"Could not read Dispatcharr's stream profiles ({e}); channels were made without one.")
-                hit = next((p for p in profs if str(p.get("id")) == want or (p.get("name") or "").strip().lower() == want.lower()), None)
-                if hit:
-                    profile_id = hit["id"]
-                elif profs:
-                    rep["problems"].append(f"Stream profile '{want}' was not found in Dispatcharr (available: "
-                                           + ", ".join(p.get("name", "?") for p in profs) + "); channels were made without one.")
             profile_bad = 0
             for ch in add:
                 path = ch.get("stream_path") or "/stream/Info/info"
@@ -475,20 +519,20 @@ async def build(cfg, plan, logo_fn, dry=False, full=False):
                 if profile_id is not None and ch.get("kind") != "info":      # the info picture is already the right format
                     body["stream_profile_id"] = profile_id
                 cr = await api.call("POST", "/api/channels/channels/", json=body, what=f"create channel {ch['name']}")
-                if "stream_profile_id" in body:
-                    got = cr.json().get("stream_profile_id", cr.json().get("stream_profile"))
-                    if got != profile_id:
-                        profile_bad += 1
+                if "stream_profile_id" in body and _profile_of(cr.json()) != profile_id:
+                    profile_bad += 1
                 made["channels"].append(cr.json()["id"])
                 new_ch.append((ch, cr.json()["id"]))
                 SYNC_FILE.write_text(json.dumps({**made, "day": plan["day"], "partial": True}))
             if profile_id is not None:
-                n = len([c for c in add if c.get("kind") != "info"])
+                # New channels got it when created; channels kept from earlier today (and any new one that did not
+                # keep it) are set now, so changing the setting takes effect on a normal build.
+                fix = [c for _, c in keep]
                 if profile_bad:
-                    rep["problems"].append(f"Dispatcharr did not keep the stream profile on {profile_bad} of {n} channel(s); "
-                                           "set it in Dispatcharr by hand or tell me what its API expects.")
-                else:
-                    step(f"Stream profile '{want}' set on {n} channel(s)")
+                    fix += [{"id": cid, "tvg_id": ch["id"]} for ch, cid in new_ch]
+                n_ok = await _apply_profile(api, fix, profile_id, profile_name, rep) if fix else 0
+                n_new = len([c for c in add if c.get("kind") != "info"])
+                step(f"Stream profile '{profile_name}' on {n_ok + (0 if profile_bad else n_new)} race channel(s)")
             if add:
                 step(f"Created {len(new_ch)} channel(s) numbered {min(numbers[c['id']] for c in add)}-"
                      f"{max(numbers[c['id']] for c in add)}")
@@ -522,7 +566,43 @@ async def build(cfg, plan, logo_fn, dry=False, full=False):
     except Exception:  # noqa
         pass
     log(("Dispatcharr " + ("preview" if dry else "build") + ": ")
-        + ("OK, " + "; ".join(rep["steps"]) if rep["ok"] else "FAILED, " + rep.get("error", "")))
+        + ("OK, " + "; ".join(rep["steps"]) if rep["ok"] else "FAILED, " + rep.get("error", ""))
+        + ("; NOTE: " + " ".join(rep["problems"]) if rep["problems"] else ""))
+    return rep
+
+
+async def set_profile(cfg):
+    """Button: put the stream profile from Settings on every race channel this app made, without rebuilding."""
+    t0, trace = time.time(), []
+    rep = {"ok": False, "steps": [], "problems": []}
+    try:
+        if not (cfg.get("stream_profile") or "").strip():
+            raise SyncError("Type the stream profile name in Settings > Dispatcharr and save first.")
+        async with httpx.AsyncClient(timeout=30) as c:
+            api = Api(cfg, c, trace)
+            _, ours, _, _ = await _find_ours(api, cfg, _saved())
+            if not ours:
+                raise SyncError("There are no channels from this app in Dispatcharr yet. Use 'Build in Dispatcharr now' first.")
+            pid, name = await _find_profile(api, cfg, rep)
+            if pid is None:
+                raise SyncError(" ".join(rep["problems"]) or "Stream profile not found.")
+            n = await _apply_profile(api, ours, pid, name, rep)
+            rep["steps"].append(f"Stream profile '{name}' on {n} race channel(s)")
+            rep["ok"] = not rep["problems"]
+            if rep["problems"]:
+                rep["error"] = " ".join(rep["problems"])
+    except SyncError as e:
+        rep["error"] = str(e)
+    except httpx.TransportError as e:
+        rep["error"] = f"Could not reach Dispatcharr at {cfg['dispatcharr_url']} ({type(e).__name__})."
+    except Exception as e:  # noqa
+        rep["error"] = f"{type(e).__name__}: {str(e)[:250]}"
+    rep["seconds"] = round(time.time() - t0, 1)
+    try:
+        (DEBUG / "dispatcharr_profile.json").write_text(json.dumps({"report": rep, "trace": trace}, indent=1))
+    except Exception:  # noqa
+        pass
+    log("Dispatcharr stream profile: " + ("OK, " + "; ".join(rep["steps"]) if rep["ok"] else "FAILED, " + rep.get("error", "")))
     return rep
 
 

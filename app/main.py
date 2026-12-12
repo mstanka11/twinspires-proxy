@@ -490,6 +490,18 @@ async def api_dispatcharr_logos():
         state["syncing"] = False
 
 
+@app.post("/api/dispatcharr/profile")
+async def api_dispatcharr_profile():
+    """Put the stream profile from Settings on every race channel this app made (no rebuild)."""
+    if state.get("syncing"):
+        return JSONResponse({"error": "A Dispatcharr build is already running."}, status_code=409)
+    state["syncing"] = True
+    try:
+        return await dispatcharr.set_profile(load_config())
+    finally:
+        state["syncing"] = False
+
+
 @app.post("/api/dispatcharr/clear")
 async def api_dispatcharr_clear():
     """Remove only the channels and streams this app created."""

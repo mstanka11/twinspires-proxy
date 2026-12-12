@@ -10,6 +10,16 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.1.0 - 2026-12-12
+- The Dispatcharr stream profile from Settings is now put on every race channel at each build, including channels kept from an earlier build that day (before, only newly created channels got it, so a changed name seemed to be ignored).
+- New "Apply stream profile" button on the Dashboard puts it on every race channel without a rebuild, then reads the channels back to confirm Dispatcharr kept it.
+- A profile name that is not found, an inactive profile, or a Dispatcharr that returns no profiles is now always reported (on the page and in the event log) instead of being skipped silently. Preview shows which profile a build would use.
+- README: a quick-start "race-channels" Dispatcharr profile (copy only, short probing) that starts in about 1 second instead of about 5 on this app's streams.
+- Log wording: a tune that used today's saved "standard quality" answer no longer says it ran the HD check and border measurement.
+
+## 2.0.4 - 2026-12-12
+- docker-compose files: the NVIDIA card is now requested with the compute, utility and video capabilities. With only [gpu], Docker gave the container the computing libraries but not the video encoder (libnvidia-encode), so cropping on the card failed.
+
 ## 2.0.3 - 2026-12-12
 - Fix: "TwinSpires sent a web page instead of data" on Refresh today's tracks. The helper page stopped waiting at the first sign-in token, often before TwinSpires' own video lookup had run, so the request headers that call needs were never copied. It now waits for that lookup, saves those headers (no passwords or tokens) to data/site_headers.json for later loads, and every call asks for data (Accept: application/json).
 - Website video calls (Debug) now also list the site's /adw/ calls, which include the track list.

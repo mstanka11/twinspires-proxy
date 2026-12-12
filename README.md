@@ -233,7 +233,7 @@ All settings are saved in `data/config.json`. Passwords and keys are never shown
 | `info_name` | `Horse Racing Info` | Its name |
 | `crop_borders` | on | Cut black bars off standard-quality feeds in this app. Turn off to crop in a Dispatcharr stream profile instead |
 | `crop_use_gpu` | off | Cut the black bars on the NVIDIA card (NVENC) instead of the CPU. Needs the NVIDIA lines in `docker-compose.yml` (see Streams) |
-| `stream_profile` | blank | Name (or number) of a Dispatcharr stream profile to put on the race channels when they are created (not the info channel). Blank uses Dispatcharr's default. Use **Rebuild everything** to apply a change |
+| `stream_profile` | blank | Name (or number) of a Dispatcharr stream profile, such as `race-channels` (see below). Put on every race channel at each build (not the info channel). After changing it, click **Apply stream profile** on the Dashboard. Blank leaves the channels on Dispatcharr's default |
 | `stream_health` | on | Look up and check live streams in the background while their races are on |
 | `hide_dead_streams` | on | Take a channel out of Dispatcharr when its live checks show no video three times in a row; put it back when video returns |
 | `dispatcharr_check_minutes` | `5` | How often the app quietly checks the Dispatcharr connection (sign in, ask for one channel); `0` turns it off. The Dashboard shows the result |
@@ -291,6 +291,27 @@ reach this app's address (`public_url`) to play streams and read the guide.
 Other safeguards: a **Preview** that changes nothing; pacing between requests (0.5 s, or 2 s in API-key mode);
 handling of Dispatcharr's `429` replies; bulk deletes with automatic fallback to one-by-one; and a record of what
 was created in `data/dispatcharr_sync.json`, so **Remove my channels** works even after a partial build.
+
+### A fast-starting stream profile ("race-channels")
+
+This app already sends ready-to-play MPEG-TS, with the black bars already cut (on the NVIDIA card when that setting is
+on). Dispatcharr only needs to copy it. Its default ffmpeg settings spend about 4 seconds studying each stream before
+sending anything; limiting that brings the first picture down to about 1 second (measured on this app's output).
+
+In Dispatcharr, create a stream profile:
+
+| Field | Value |
+|---|---|
+| Name | `race-channels` |
+| Command | `ffmpeg` |
+| Parameters | `-hide_banner -loglevel error -fflags +genpts+discardcorrupt -probesize 1000000 -analyzeduration 1000000 -i {streamUrl} -map 0 -c copy -f mpegts pipe:1` |
+| Active | on |
+
+Then in this app: Settings -> Dispatcharr -> **Dispatcharr stream profile for the race channels** = `race-channels`, Save,
+and click **Apply stream profile** on the Dashboard. The info channel keeps Dispatcharr's default (it is already a
+simple stream). Do not add a crop to this profile: the app has already done it, so a second crop would cut the picture.
+
+If a stream starts without sound, raise both `1000000` values to `2000000` (more time to find the audio).
 
 ### Seeing what it sent
 
@@ -360,7 +381,7 @@ With `docker-compose.yml`, add this inside the service:
           devices:
             - driver: nvidia
               count: all
-              capabilities: [gpu]
+              capabilities: [gpu, compute, utility, video]
 ```
 
 then run `docker compose up -d` (no rebuild for a compose-only change), open `/api/gpu_test` (it should say the card

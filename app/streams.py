@@ -226,7 +226,9 @@ async def serve_track(request, code, ttype, rendition=0):
         return JSONResponse({"error": str(e)}, status_code=502)
     t_ready = time.time() - t_req
     how = ("address ready from the warm-up" if entry.get("resolved_at", 0) < t_req
-           else f"looked up now in {t_ready:.1f}s" + (" (incl. HD check and border measurement)" if entry.get("sd_fallback") else ""))
+           else f"looked up now in {t_ready:.1f}s" + (
+               " (incl. the HD check" + (" and border measurement" if entry.get("crop") else "") + ")" if entry.get("checked_now")
+               else " (standard quality known from earlier today)" if entry.get("sd_fallback") else ""))
     sess = {"id": next(_ids), "key": key, "code": code, "type": ttype,
             "client": request.client.host if request.client else "", "started": time.time(), "bytes": 0,
             "restarts": 0, "last_data": time.time(), "state": "starting", "stop": False, "proc": None,
@@ -527,7 +529,7 @@ async def _resolve_uncached(key, code, ttype, rendition, learn):
             if await _has_data(sd["stream_url"]):
                 check_crop = load_config().get("crop_borders", True)      # no point measuring bars nobody will cut
                 crop = await _detect_crop(sd["stream_url"]) if check_crop else None
-                sd.update(sd_fallback=True, crop=crop)
+                sd.update(sd_fallback=True, crop=crop, checked_now=True)
                 print(f"{key}: HD feed sends no data, using standard quality"
                       + (f", cropping to {crop}" if crop else ""), flush=True)
                 if learn:                                  # only learn "no HD" from a feed that is really on air

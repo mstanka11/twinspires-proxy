@@ -188,6 +188,7 @@
         <button class="btn" id="previewBtn">Preview (changes nothing)</button>
         <button class="btn primary" id="buildBtn">Build in Dispatcharr now</button>
         <button class="btn" id="fullBtn" title="Delete and recreate every channel, even if built today">Rebuild everything</button>
+        <button class="btn" id="profileBtn" title="Put the stream profile from Settings on every race channel, without rebuilding">Apply stream profile</button>
         <button class="btn" id="clearBtn">Remove my channels</button>
       </div>
       <p class="note">The first build of a day removes the channels and streams this app made before, then creates today's
@@ -450,7 +451,7 @@ async function loadStatus() {
   const parts = Object.entries(sk).filter(([, n]) => n).map(([k, n]) => `${n} by ${k}`);
   $('#skipNote').textContent = parts.length ? 'Left out of the channel list: ' + parts.join(', ') + '.' : '';
   $('#refreshBtn').disabled = !!s.refreshing;
-  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn'].forEach(id => { $('#' + id).disabled = !!s.syncing; });
+  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn', 'profileBtn'].forEach(id => { $('#' + id).disabled = !!s.syncing; });
   $('#syncInfo').textContent = (s.sync ? `Last run ${s.sync.at} (${s.sync.reason}): ${s.sync.message}. ` : 'No build yet from this page. ')
     + (s.auto_paused ? 'ALL AUTOMATIC RUNS ARE PAUSED: no daily refresh and no daily build. '
         : `Daily refresh runs at ${s.run_time}. Daily build in Dispatcharr is ${s.sync_daily ? 'ON' : 'OFF'} (change it in Settings). `);
@@ -478,7 +479,7 @@ $('#pauseBtn').onclick = async () => {
 async function runSync(url, label, confirmText) {
   if (confirmText && !confirm(confirmText)) return;
   const o = $('#syncOut'); o.classList.remove('hidden'); o.textContent = label + ' This can take up to two minutes.';
-  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn'].forEach(id => { $('#' + id).disabled = true; });
+  ['previewBtn', 'buildBtn', 'fullBtn', 'clearBtn', 'profileBtn'].forEach(id => { $('#' + id).disabled = true; });
   try {
     const r = await api(url, { method: 'POST' });
     const lines = [r.ok ? 'OK' : 'FAILED: ' + (r.error || 'unknown')].concat(r.steps || [], (r.problems || []).map(p => 'Note: ' + p));
@@ -492,6 +493,7 @@ $('#buildBtn').onclick = () => runSync('/api/dispatcharr/build', 'Building.',
   'Update Dispatcharr with today\'s channels? Channels already built today are kept; only missing ones are added.');
 $('#fullBtn').onclick = () => runSync('/api/dispatcharr/build?full=true', 'Rebuilding everything.',
   'Delete every channel this app made and create them all again?');
+$('#profileBtn').onclick = () => runSync('/api/dispatcharr/profile', 'Setting the stream profile.');
 $('#clearBtn').onclick = () => runSync('/api/dispatcharr/clear', 'Removing.',
   'Remove the channels and streams this app created in Dispatcharr? Other channels are not touched.');
 
@@ -674,7 +676,7 @@ const sections = [
     ['dispatcharr_auth', 'Sign in with', 'select', 'Username and password is recommended. Dispatcharr limits API key attempts, and a build makes many calls.', [['password', 'Username and password'], ['apikey', 'API key']]],
     ['dispatcharr_user', 'Username', 'text'], ['dispatcharr_pass', 'Password', 'password'],
     ['dispatcharr_key', 'API key', 'password'], ['group_name', 'Channel group name', 'text', 'This app only removes channels in this group that it made itself.'],
-    ['stream_profile', 'Dispatcharr stream profile for new channels', 'text', 'Name (or number) of a stream profile in Dispatcharr, for example the one that uses your NVIDIA card. Blank = Dispatcharr\'s default. Applied to race channels only, not the info channel, when channels are created: use Rebuild everything to apply a change. A profile that crops or scales to a fixed size will also hit HD feeds.'],
+    ['stream_profile', 'Dispatcharr stream profile for the race channels', 'text', 'Name (or number) of a stream profile in Dispatcharr, for example race-channels (see the README for a quick-start ffmpeg command). Blank = leave the channels on Dispatcharr\'s default. Put on every race channel at each build (not the info channel); after changing it, use "Apply stream profile" on the Dashboard. Black bars are already cut by this app, so the profile should only copy, not crop.'],
     ['dispatcharr_check_minutes', 'Check the Dispatcharr connection every (minutes, 0 = never)', 'number', 'A light background check (sign in and ask for one channel). The result shows on the Dashboard.'],
     ['public_url', 'This page\'s address as Dispatcharr sees it', 'text', 'Used in stream, logo and guide addresses.'],
     ['sync_daily', 'Rebuild the channels in Dispatcharr automatically after each daily refresh', 'check'] ],

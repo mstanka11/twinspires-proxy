@@ -29,5 +29,5 @@ services:
     #       devices:
     #         - driver: nvidia
     #           count: all
-    #           capabilities: [gpu]
+    #           capabilities: [gpu, compute, utility, video]   # "video" = the encoder library ffmpeg needs (NVENC)
     # Intentionally NOT on gluetun: requests must leave from your home IP.
