@@ -24,6 +24,7 @@ from app.core import DATA, DEBUG, load_config, locked, log, notify, save_config,
 SIGNIN_CHECK_EVERY = 3600           # seconds between real sign-in checks with TwinSpires
 SIGNIN_MODE_MAX = 30 * 60           # background work stays paused at most this long while you sign in by hand
 SESSION_FILE = DATA / "session.json"
+HEADERS_FILE = DATA / "site_headers.json"      # the request headers TwinSpires' own page sends (no secrets)
 STEP = 45                           # default time limit (seconds) for one browser step
 LAUNCH_TIMEOUT = 60
 TS_ORIGIN = "https://www.twinspires.com"
@@ -240,7 +241,8 @@ _STREAMAPI_RX = re.compile(r"robertsstream\.com/h2live/jsinjected/([\d.]+)/strea
 
 
 def _net_keep(url):
-    return "twinspires.com/api/" in url or "robertsstream" in url or "rcncdn" in url
+    return ("twinspires.com/api/" in url or "twinspires.com/adw/" in url or "robertsstream" in url
+            or "rcncdn" in url)
 
 
 def _net_url(url):
@@ -575,7 +577,9 @@ async def _open_worker():
     async def cap(req):
         if "/api/video/live/stream/" in req.url and "lookup_headers" not in state:
             try:
-                state["lookup_headers"] = await req.all_headers()
+                h = await req.all_headers()
+                state["lookup_headers"] = h
+                _save_site_headers(h)
             except Exception:  # noqa
                 pass
 
@@ -583,10 +587,16 @@ async def _open_worker():
     # The page loads completely (video player included) so TwinSpires' own calls run and their headers are
     # picked up. Blocking the player before this broke the track list call (2.0.0).
     await p.goto(load_config()["page"], wait_until="domcontentloaded", timeout=60000)
-    for _ in range(30):
-        if "lookup_headers" in state or state.get("auth_hdr"):
+    # Wait for the page's own video lookup, whose headers the app copies. (Before 2.0.3 this also stopped at the
+    # first sign-in token, which often came first, so the headers were missed and TwinSpires answered the track
+    # list call with its web page.) Headers saved from an earlier load cover a page that never makes the call.
+    for _ in range(12 if _load_site_headers() else 25):
+        if "lookup_headers" in state:
             break
         await p.wait_for_timeout(1000)
+    if "lookup_headers" not in state:
+        log("helper page: TwinSpires' own video lookup was not seen while loading; "
+            + ("using the headers saved from an earlier load" if _load_site_headers() else "no saved headers yet"))
     if helper_blocking():
         # Only now stop the video and keep further video, pictures and fonts from downloading.
         try:
@@ -634,11 +644,41 @@ async def evaluate(p, js, arg, timeout=35, what="call inside the browser"):
     return await step(p.evaluate(js, arg), timeout, what)
 
 
+_SECRET_HDRS = {"authorization", "sessionid", "cookie"}
+
+
+def _save_site_headers(h):
+    """Keep the non-secret headers of the site's own API call, so a later helper page that misses them still has them."""
+    keep = {k: v for k, v in h.items() if k.lower() not in SKIP_HDRS and k.lower() not in _SECRET_HDRS
+            and not k.lower().startswith(("sec-", ":"))}
+    try:
+        HEADERS_FILE.write_text(json.dumps({"saved_at": time.time(), "headers": keep}, indent=1))
+    except Exception:  # noqa
+        pass
+
+
+def _load_site_headers():
+    try:
+        return json.loads(HEADERS_FILE.read_text()).get("headers") or {}
+    except Exception:  # noqa
+        return {}
+
+
+def _base_headers():
+    """Headers sent with every TwinSpires call: the ones the site's own page sends (live copy, else saved copy),
+    and always an Accept that asks for data, so the server never answers with its web page."""
+    src = state.get("lookup_headers") or _load_site_headers()
+    hdrs = {k: v for k, v in src.items()
+            if k.lower() not in SKIP_HDRS and k.lower() not in _SECRET_HDRS and not k.lower().startswith(("sec-", ":"))}
+    if not any(k.lower() == "accept" for k in hdrs):
+        hdrs["Accept"] = "application/json, text/plain, */*"
+    return hdrs
+
+
 async def lookup_track(p, url, account=True):
     """GET a twinspires.com API from inside the page. With account=True it also sends the two headers
     the website itself sends: Authorization (login token) and sessionid."""
-    hdrs = {k: v for k, v in state.get("lookup_headers", {}).items()
-            if k.lower() not in SKIP_HDRS and not k.lower().startswith(("sec-", ":"))}
+    hdrs = _base_headers()
     scheme = None
     if account:
         scheme = "Bearer"

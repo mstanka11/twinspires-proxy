@@ -10,6 +10,10 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.0.3 - 2026-12-12
+- Fix: "TwinSpires sent a web page instead of data" on Refresh today's tracks. The helper page stopped waiting at the first sign-in token, often before TwinSpires' own video lookup had run, so the request headers that call needs were never copied. It now waits for that lookup, saves those headers (no passwords or tokens) to data/site_headers.json for later loads, and every call asks for data (Accept: application/json).
+- Website video calls (Debug) now also list the site's /adw/ calls, which include the track list.
+
 ## 2.0.2 - 2026-12-12
 - Start-time logging: each tune logs whether the stream address was already warmed up or looked up on the spot (and how long that took), and how many seconds passed before the first video was sent.
 - "Use the NVIDIA card" no longer tries the card when the container cannot see one; a single note in the events explains it.
