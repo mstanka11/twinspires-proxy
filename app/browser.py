@@ -19,6 +19,7 @@ import time
 
 from playwright.async_api import async_playwright
 
+from app import discovery
 from app.core import DATA, DEBUG, load_config, locked, log, notify, save_config, spawn, state
 
 SIGNIN_CHECK_EVERY = 3600           # seconds between real sign-in checks with TwinSpires
@@ -89,6 +90,10 @@ async def get_ctx():
     await ctx.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
     ctx.on("request", lambda r: spawn(_net_req(r)))
     ctx.on("response", lambda r: spawn(_net_resp(r)))
+    ctx.on("response", lambda r: spawn(discovery.on_response(r)) if discovery.active() else None)
+    ctx.on("page", discovery.attach_page)
+    for pg in ctx.pages:
+        discovery.attach_page(pg)
     try:
         first = ctx.pages[0] if ctx.pages else await ctx.new_page()
         state["ua"] = await asyncio.wait_for(first.evaluate("navigator.userAgent"), timeout=10)

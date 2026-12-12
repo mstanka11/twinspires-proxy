@@ -291,6 +291,34 @@
     <h1>Debug</h1>
     <div class="bands">
       <div class="band">
+        <div class="side"><h3>Info channel preview</h3><p>A still of each page of the race board as it looks right now. The ticker scrolls on the real channel.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:14px">
+          <div class="actions" id="pvPages"><span class="note">Loading pages...</span></div>
+          <img id="pvImg" alt="Info channel page" style="width:100%;max-width:960px;border-radius:8px;border:1px solid var(--line)">
+        </div>
+      </div>
+      <div class="band">
+        <div class="side"><h3>Record TwinSpires data for the race board</h3><p>Teaches the race board to read live odds, race status, scratches and results. Account, wallet, login and betting calls are skipped and account details are blanked before anything is saved.</p></div>
+        <div class="fields" style="display:flex;flex-direction:column;gap:12px">
+          <ol class="note" style="margin:0;padding-left:20px;line-height:1.7">
+            <li>Click <b>Start recording</b> (it runs for 20 minutes, or until you stop it).</li>
+            <li>Click <b>Open TwinSpires in the browser view</b>, then <b>Open browser view</b> and use the VNC password.</li>
+            <li>In that window, open these pages and stay about a minute on each:
+              a race program for a race about to go off (with odds showing), a race that has just finished (results and payouts),
+              the scratches and changes page, and the list of today's tracks.</li>
+            <li>Click <b>Stop and finish</b>, then <b>Download recording</b> and send the zip.</li>
+          </ol>
+          <div class="actions">
+            <button class="btn primary" id="dsStart">Start recording</button>
+            <button class="btn" id="dsOpen">Open TwinSpires in the browser view</button>
+            <a class="btn" id="dsView" target="_blank" rel="noopener">Open browser view</a>
+            <button class="btn" id="dsStop">Stop and finish</button>
+            <a class="btn" href="/api/discovery/download" id="dsDown">Download recording</a>
+          </div>
+          <p class="note" id="dsMsg"></p>
+        </div>
+      </div>
+      <div class="band">
         <div class="side"><h3>Check a track</h3><p>Look up one track's stream and see whether it sends a picture. Either step can take up to a minute.</p></div>
         <div class="fields" style="display:flex;flex-direction:column;gap:14px">
           <div class="actions" style="align-items:flex-end">
@@ -367,7 +395,7 @@ function showTab(name) {
   if (name === 'logos') loadLogos();
   if (name === 'guide') loadGuideChannels();
   if (name === 'settings') loadSettings();
-  if (name === 'debug') { loadEvents(); loadFiles(); }
+  if (name === 'debug') { loadEvents(); loadFiles(); loadPreview(); loadDiscovery(); }
 }
 $('#nav').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
 
@@ -813,6 +841,37 @@ async function dbg(path, label) {
 $('#eventsRefresh').onclick = loadEvents;
 $('#dbgResolve').onclick = () => dbg('/api/resolve_track?', 'Looking up the stream');
 $('#dbgCheck').onclick = () => dbg('/api/check_track?', 'Reading video data for a few seconds');
+
+/* ---------- info channel preview and recording ---------- */
+let pvPage = 0;
+async function loadPreview() {
+  try {
+    const r = await api('/api/info/pages');
+    $('#pvPages').innerHTML = r.pages.map((p, i) => `<button class="btn${i === pvPage ? ' primary' : ''}" data-pv="${i}">${esc(p)}</button>`).join('');
+  } catch (e) { $('#pvPages').textContent = 'Could not load: ' + e.message; }
+  $('#pvImg').src = '/api/info/preview.png?page=' + pvPage + '&t=' + Date.now();
+}
+$('#pvPages').addEventListener('click', e => { const i = e.target.dataset && e.target.dataset.pv; if (i !== undefined) { pvPage = Number(i); loadPreview(); } });
+let dsTimer = null;
+async function loadDiscovery() {
+  let s; try { s = await api('/api/discovery'); } catch (e) { return; }
+  const hosts = Object.entries(s.hosts || {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h, n]) => `${h} (${n})`).join(', ');
+  $('#dsMsg').textContent = (s.recording ? `Recording: ${Math.ceil(s.seconds_left / 60)} min left. ` : 'Not recording. ')
+    + `${s.saved} replies saved, ${s.skipped_private} private calls skipped` + (hosts ? `. From: ${hosts}` : '') + '.';
+  $('#dsView').href = vncUrl(cfg && cfg.vnc_url !== undefined ? cfg : null);
+  clearTimeout(dsTimer);
+  if (s.recording && (location.hash || '').slice(1) === 'debug') dsTimer = setTimeout(loadDiscovery, 5000);
+}
+$('#dsStart').onclick = async () => { try { await post('/api/discovery/start', { minutes: 20 }); } catch (e) { toast('Not started: ' + e.message); } loadDiscovery(); };
+$('#dsOpen').onclick = async () => {
+  const m = $('#dsMsg'); m.textContent = 'Opening TwinSpires in the container\'s browser...';
+  try { await post('/api/manual_login/open'); m.textContent = 'Opened. Click "Open browser view" and browse the pages listed above.'; }
+  catch (e) { m.textContent = 'Could not open: ' + e.message; }
+};
+$('#dsStop').onclick = async () => {
+  try { await post('/api/discovery/stop'); await post('/api/manual_login/close'); } catch (e) { toast(e.message); }
+  loadDiscovery(); toast('Recording stopped. Download it with "Download recording".');
+};
 
 /* ---------- version ---------- */
 let verInfo = null;

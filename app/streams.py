@@ -363,19 +363,53 @@ async def gpu_test():
     return {"ok": False, "message": (text[-300:] or f"ffmpeg exited with code {proc.returncode}") + hint}
 
 
-async def info_response(plan_fn, page_seconds=12, fps=2):
-    """The info channel: a live picture of today's tracks (see slate.py), paged every few seconds,
-    with the clock and each track's next race kept current. No TwinSpires video is involved."""
+TICKER_FILE = DATA / "ticker.txt"
+TICKER_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+
+def _write_ticker(text):
+    try:
+        tmp = TICKER_FILE.with_suffix(".tmp")
+        tmp.write_text(text + "     ·     ", encoding="utf-8")
+        tmp.replace(TICKER_FILE)
+    except Exception:  # noqa
+        pass
+
+
+def _info_filters():
+    """Scale the board to 720p, run it at 25 frames a second, and draw the moving ticker text over the
+    amber band (the dark LIVE box is drawn again on top so the text slides under it)."""
+    from app import slate
+    k = 720 / slate.H
+    by, bh, lw = round(slate.TICKER_Y * k), round(slate.TICKER_H * k), round(slate.TICKER_LABEL_W * k)
+    size = round(30 * k)
+    return ",".join([
+        "scale=1280:720:flags=bicubic:in_range=pc:out_range=tv", "fps=25", "format=yuv420p",
+        f"drawtext=fontfile={TICKER_FONT}:textfile={TICKER_FILE}:reload=1:expansion=none:fontsize={size}"
+        f":fontcolor=0x2A1E00:y={by}+({bh}-th)/2:x='w-mod(t*110+w-{lw},w-{lw}+tw)'",
+        f"drawbox=x=0:y={by}:w={lw}:h={bh}:color=0x1F2937@1:t=fill",
+        f"drawtext=fontfile={TICKER_FONT}:text=LIVE:fontsize={round(32 * k)}:fontcolor=0xF5B301"
+        f":x=({lw}-tw)/2:y={by}+({bh}-th)/2",
+    ])
+
+
+async def info_response(plan_fn, page_seconds=None, fps=2):
+    """The info channel: the race board (see slate.py), paged every few seconds, with the clock and
+    countdowns kept current and a moving ticker along the bottom. No TwinSpires video is involved."""
     import time
     from datetime import datetime
     from zoneinfo import ZoneInfo
     from app import slate
+    page_seconds = page_seconds or slate.PAGE_SECONDS
+    plan0 = plan_fn()
+    _write_ticker(slate.ticker_text(plan0, datetime.now(ZoneInfo(plan0["tz"]))))
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-fflags", "nobuffer", "-flags", "low_delay",
            "-probesize", "32", "-analyzeduration", "0",           # do not spend seconds studying the input
            "-thread_queue_size", "64", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg", "-i", "pipe:0",
            "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-           "-vf", "scale=1280:720:flags=bicubic:in_range=pc:out_range=tv,fps=5,format=yuv420p",
-           "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "5", "-b:v", "500k",
+           "-vf", _info_filters(),
+           "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "50", "-b:v", "900k",
+           "-maxrate", "1500k", "-bufsize", "1500k",
            "-c:a", "aac", "-b:a", "48k", "-shortest",
            "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "-pat_period", "0.2",
            "-f", "mpegts", "pipe:1"]
@@ -388,17 +422,20 @@ async def info_response(plan_fn, page_seconds=12, fps=2):
 
     async def feed():
         cache = {}
-        plan, plan_at = None, 0.0
+        plan, plan_at = plan0, time.time()
         first_frame = True
         try:
             while proc.returncode is None:
                 t = time.time()
-                if plan is None or t - plan_at > 30:
+                now = datetime.now(ZoneInfo(plan["tz"]))
+                if t - plan_at > 30:
                     plan, plan_at = plan_fn(), t
-                page = int(t // page_seconds) % slate.page_count(plan)
-                key = (page, int(t // 20))                  # redraw every 20 seconds (clock, next race)
+                    now = datetime.now(ZoneInfo(plan["tz"]))
+                    _write_ticker(slate.ticker_text(plan, now))
+                page = int(t // page_seconds) % slate.page_count(plan, now)
+                key = (page, int(t // 20))                  # redraw every 20 seconds (clock, countdowns)
                 if key not in cache:
-                    cache = {key: await asyncio.to_thread(slate.render_jpeg, plan, page, datetime.now(ZoneInfo(plan["tz"])))}
+                    cache = {key: await asyncio.to_thread(slate.render_jpeg, plan, page, now)}
                 burst = 6 if first_frame else 1
                 first_frame = False
                 for _ in range(burst):
@@ -415,7 +452,8 @@ async def info_response(plan_fn, page_seconds=12, fps=2):
             except Exception:  # noqa
                 pass
 
-    err_task, feed_task = asyncio.create_task(log_err()), asyncio.create_task(feed())
+    spawn(log_err())
+    feed_task = spawn(feed())
 
     async def gen():
         try:

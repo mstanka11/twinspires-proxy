@@ -10,6 +10,12 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.2.0 - 2026-12-12
+- New race board on the info channel, in a modern broadcast style: "Up next" (the next races across every track by minutes to post, colour-coded, with channel numbers), "Tracks today" (a tile per track with its next race and a race-by-race progress strip), "Today's stakes", and an end-of-day page an hour after the last race. Finished races and tracks show no channel number.
+- A smooth scrolling ticker along the bottom (drawn by ffmpeg): upcoming posts, stakes, finished tracks, and live results and changes once live data is in. The channel now runs at 25 frames a second (about 7% of one CPU core while someone watches).
+- Debug tab: a preview of every page of the board, and a recorder that saves TwinSpires' own data calls (odds, race status, results, scratches) while you browse, with account, wallet, login and betting calls skipped and account details blanked, downloadable as one zip. This is what the live odds and results will be built from.
+- The board is ready for live data: favourites, scratches and changes, race status and official results with payouts appear as soon as the app can read them.
+
 ## 2.1.0 - 2026-12-12
 - The Dispatcharr stream profile from Settings is now put on every race channel at each build, including channels kept from an earlier build that day (before, only newly created channels got it, so a changed name seemed to be ignored).
 - New "Apply stream profile" button on the Dashboard puts it on every race channel without a rebuild, then reads the channels back to confirm Dispatcharr kept it.

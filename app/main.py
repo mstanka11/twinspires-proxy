@@ -519,6 +519,57 @@ async def api_dispatcharr_clear():
 
 # ---- troubleshooting ---------------------------------------------------------------------------
 
+# ---- race board: preview and recording TwinSpires data for it -----------------------------------------------
+
+@app.get("/api/info/preview.png")
+def api_info_preview(page: int = 0):
+    """A still of the info channel's page number `page` (0 = first), with the ticker text, as it looks now."""
+    from datetime import datetime
+    from app import slate
+    _, plan = tracks.get_plan()
+    now = datetime.now(ZoneInfo(plan["tz"]))
+    n = slate.page_count(plan, now)
+    return Response(slate.render_png(plan, page % n, now), media_type="image/png",
+                    headers={"Cache-Control": "no-store", "X-Pages": str(n)})
+
+
+@app.get("/api/info/pages")
+def api_info_pages():
+    from datetime import datetime
+    from app import slate
+    _, plan = tracks.get_plan()
+    now = datetime.now(ZoneInfo(plan["tz"]))
+    names = {"next": "Up next", "tracks": "Tracks today", "stakes": "Today's stakes", "end": "Racing complete"}
+    seq = slate.sequence(plan, now)
+    return {"pages": [names.get(k, k) + (f" {i + 1}" if sum(1 for x in seq if x[0] == k) > 1 else "") for k, i in seq]}
+
+
+@app.post("/api/discovery/start")
+async def api_discovery_start(body: dict = None):
+    from app import discovery
+    return discovery.start(int((body or {}).get("minutes") or 15))
+
+
+@app.post("/api/discovery/stop")
+async def api_discovery_stop():
+    from app import discovery
+    return discovery.stop()
+
+
+@app.get("/api/discovery")
+def api_discovery():
+    from app import discovery
+    return discovery.status()
+
+
+@app.get("/api/discovery/download")
+def api_discovery_download():
+    from app import discovery
+    name = "twinspires-recording-" + now_local().strftime("%Y%m%d-%H%M") + ".zip"
+    return Response(discovery.bundle(), media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
 @app.get("/api/events")
 def api_events():
     return list(EVENTS)[::-1][:150]
