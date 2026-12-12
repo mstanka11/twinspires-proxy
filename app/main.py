@@ -128,6 +128,18 @@ async def api_set_config(request: Request):
         if k == "stream_stall_seconds" and not 8 <= v <= 120:
             warnings.append("Restart a stalled stream after: use 8 to 120 seconds; not saved.")
             continue
+        if k == "music_volume" and not 0 <= v <= 100:
+            warnings.append("Music volume must be 0 to 100; not saved.")
+            continue
+        if k == "music_mode" and v not in ("off", "stream", "folder"):
+            warnings.append("Music must be off, stream or folder; not saved.")
+            continue
+        if k == "music_url" and v and not re.match(r"(https?|rtmps?|icy)://", v):
+            warnings.append("Music stream address must start with http:// or https://; not saved.")
+            continue
+        if k == "music_folder" and v and not v.startswith("/"):
+            warnings.append("Music folder must be a full path inside the container, such as /data/music; not saved.")
+            continue
         if k in ("notify_url", "vnc_url") and v and not re.match(r"https?://", v):
             warnings.append(f"{k}: must start with http:// or https://; not saved.")
             continue
@@ -530,6 +542,7 @@ def api_info_preview(page: int = 0):
     live.want()
     _, plan = tracks.get_plan()
     now = datetime.now(ZoneInfo(plan["tz"]))
+    slate.prefetch_logos(plan)
     n = slate.page_count(plan, now)
     return Response(slate.render_png(plan, page % n, now), media_type="image/png",
                     headers={"Cache-Control": "no-store", "X-Pages": str(n)})
@@ -544,6 +557,13 @@ def api_info_pages():
     names = {"next": "Up next", "tracks": "Tracks today", "stakes": "Today's stakes", "end": "Racing complete"}
     seq = slate.sequence(plan, now)
     return {"pages": [names.get(k, k) + (f" {i + 1}" if sum(1 for x in seq if x[0] == k) > 1 else "") for k, i in seq]}
+
+
+@app.post("/api/music/check")
+async def api_music_check():
+    """Can the race board's music be played? (Save the settings first.)"""
+    from app import music
+    return await music.check()
 
 
 @app.get("/api/live")

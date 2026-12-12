@@ -22,6 +22,8 @@ services:
       - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility   # "video" is what lets ffmpeg use the card's encoder (NVENC)
     volumes:
       - ${DATA_PATH:?set DATA_PATH to an absolute folder}:/data
+      # Optional: race board music from a folder elsewhere on the server (then set Settings > Music folder to /music)
+      # - /mnt/user/media/music:/music:ro
     shm_size: "512m"
     mem_limit: 1536m
     memswap_limit: 1536m

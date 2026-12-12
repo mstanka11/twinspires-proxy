@@ -246,6 +246,7 @@ All settings are saved in `data/config.json`. Passwords and keys are never shown
 | `stream_stall_seconds` | `20` | A stream sending nothing this long gets a fresh address and is restarted |
 | `refresh_minutes` | `60` | Reload the track list during the day (`0` = only the daily refresh) |
 | `live_data` | on | Live odds, race status, scratches and results on the race board (polled only while it is watched) |
+| `music_mode`, `music_url`, `music_folder`, `music_volume`, `music_shuffle` | off | Race board music, see [The race board](#the-race-board-info-channel) |
 | `logo_base_url` | blank | Folder address of your logo file server, for example `http://192.168.200.44:8080/logos` |
 | `timezone` | `America/Denver` | Defines what "today" is |
 | `run_time` | `06:00` | Daily refresh time (local) |
@@ -347,6 +348,25 @@ Pages change every 12 seconds and redraw every 20 seconds:
 
 Only races and tracks that can still be watched show a channel number. A ticker scrolls along the bottom with
 upcoming posts, stakes and finished tracks, and live results, scratches and changes once live data is available.
+
+**Track logos** on the board come from the app's own logos (your logo server or Tracks tab uploads, see
+[Logos](#logos-and-the-browser-tab-icon)); TwinSpires does not supply any. A track without its own logo shows its
+track code in the same space. Logos are loaded in the background and kept for 30 minutes.
+
+**Music** (Settings -> Music) plays on the race board only; race channels keep their own sound:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `music_mode` | `off` | `off`, `stream` (internet radio) or `folder` (your music files) |
+| `music_url` | blank | An Icecast/Shoutcast address (.mp3 or .aac) or an HLS .m3u8 address |
+| `music_folder` | `/data/music` | A folder named `music` in your data folder; sub-folders included; mp3, m4a, aac, ogg, opus, flac, wav |
+| `music_volume` | `60` | 0 to 100 |
+| `music_shuffle` | on | A new random order each time the board is tuned |
+
+**Check music** in Settings says whether the stream answers or how many files the folder has. If the stream
+cannot be reached or the folder is empty, the board plays silence instead. To use a folder elsewhere on the
+server, mount it in the compose file (for example `- /mnt/user/media/music:/music:ro`) and set the folder to
+`/music`.
 
 **Preview:** Debug -> Info channel preview shows a still of every page (also `GET /api/info/preview.png?page=0`).
 
@@ -563,6 +583,7 @@ All endpoints are unauthenticated (see [Security notes](#security-notes)).
 | `GET /api/resolve_track`, `GET /api/check_track` | Stream lookup and video-data tests (`hd=0` tests standard quality) |
 | `GET /api/info/preview.png?page=N`, `GET /api/info/pages` | Still of a race board page; the list of pages |
 | `GET /api/live` | The race board's live data: status, counts and a sample |
+| `POST /api/music/check` | Whether the race board's music can be played |
 | `POST /api/discovery/start`, `POST /api/discovery/stop`, `GET /api/discovery`, `GET /api/discovery/download` | Record TwinSpires data calls for the race board, and download the recording |
 | `GET /api/events`, `/api/debug_files`, `/debug/{file}` | Recent events and saved diagnostic files |
 | `GET /api/lookup_diag`, `/api/net_log`, `/api/cred_check` | Further diagnostics |
@@ -694,6 +715,7 @@ twinspires-proxy/
     slate.py              draws the race board pages of the info channel (Pillow)
     discovery.py          records TwinSpires data calls (account details removed) for the race board
     live.py               live odds, race status, scratches and results for the race board
+    music.py              race board music: a live stream or a folder of music files
     dispatcharr.py        Dispatcharr API client, build, same-day logic, removal, logo sync
     logos.py              track registry, logo lookup (file server or local), favicon
     static/index.html     the whole web interface (one page, no build step)

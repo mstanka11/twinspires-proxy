@@ -404,14 +404,18 @@ async def info_response(plan_fn, page_seconds=None, fps=2):
     state["info_viewers"] = state.get("info_viewers", 0) + 1      # live race data is polled while this is > 0
     plan0 = plan_fn()
     _write_ticker(slate.ticker_text(plan0, datetime.now(ZoneInfo(plan0["tz"]))))
+    spawn(asyncio.to_thread(slate.prefetch_logos, plan0))       # track logos load in the background
+    from app import music
+    audio_in, audio_f, audio_what = await music.input_args()
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-fflags", "nobuffer", "-flags", "low_delay",
            "-probesize", "32", "-analyzeduration", "0",           # do not spend seconds studying the input
            "-thread_queue_size", "64", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg", "-i", "pipe:0",
-           "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-           "-vf", _info_filters(),
+           *audio_in,
+           "-map", "0:v", "-map", "1:a",
+           "-vf", _info_filters(), "-af", audio_f,
            "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "50", "-b:v", "900k",
            "-maxrate", "1500k", "-bufsize", "1500k",
-           "-c:a", "aac", "-b:a", "48k", "-shortest",
+           "-c:a", "aac", "-b:a", "48k" if audio_what == "silence" else "128k", "-shortest",
            "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "-pat_period", "0.2",
            "-f", "mpegts", "pipe:1"]
     proc = await asyncio.create_subprocess_exec(
@@ -433,6 +437,8 @@ async def info_response(plan_fn, page_seconds=None, fps=2):
                     plan, plan_at = plan_fn(), t
                     now = datetime.now(ZoneInfo(plan["tz"]))
                     _write_ticker(slate.ticker_text(plan, now))
+                    if int(t) % 1800 < 31:
+                        spawn(asyncio.to_thread(slate.prefetch_logos, plan))
                 page = int(t // page_seconds) % slate.page_count(plan, now)
                 key = (page, int(t // 20))                  # redraw every 20 seconds (clock, countdowns)
                 if key not in cache:

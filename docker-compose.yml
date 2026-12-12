@@ -16,6 +16,8 @@ services:
       # - TS_PASSWORD=secret
     volumes:
       - ${DATA_PATH:-./data}:/data
+      # Optional: race board music from a folder elsewhere on the server (then set Settings > Music folder to /music)
+      # - /mnt/user/media/music:/music:ro
     shm_size: "512m"
     mem_limit: 1536m
     memswap_limit: 1536m

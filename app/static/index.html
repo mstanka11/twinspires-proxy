@@ -738,6 +738,13 @@ const sections = [
     ['live_data', 'Show live odds, race status, scratches and results on the race board', 'check', 'Read from TwinSpires through the signed-in browser, only while someone is watching the race board (or its preview on the Debug tab): one call every 30 seconds for all live tracks, plus a few per race.'],
     ['refresh_minutes', 'Reload the track list during the day every (minutes, 0 = only once a day)', 'number', 'Picks up changed post times, cancelled cards and late-added tracks. The guide updates by itself; Dispatcharr is only updated if the daily build is on and a channel was added or dropped.'],
     ['auto_paused', 'Pause all automatic runs (daily refresh and daily Dispatcharr build)', 'check'] ] },
+  { title: 'Music', desc: 'Music for the race board (the info channel) only. Race channels keep their own sound.', fields: [
+    ['music_mode', 'Music', 'select', 'If the stream cannot be reached or the folder has no music, the race board plays silence instead.', [['off', 'Off'], ['stream', 'Live stream'], ['folder', 'Music folder']]],
+    ['music_volume', 'Volume (0 to 100)', 'number'],
+    ['music_url', 'Live stream address', 'text', 'An internet radio stream: an Icecast or Shoutcast address (.mp3 or .aac) or an HLS .m3u8 address.', null, 'wide'],
+    ['music_folder', 'Music folder (inside the container)', 'text', 'Default /data/music: a folder named music inside your data folder (DATA_PATH). Sub-folders are included. mp3, m4a, aac, ogg, opus, flac and wav.', null, 'wide'],
+    ['music_shuffle', 'Shuffle the music folder', 'check', 'Plays the files in random order, a new order each time the race board is tuned.'] ],
+    extra: '<div class="actions wide"><button class="btn" id="musicCheck">Check music</button><span class="note" id="musicMsg">Save settings first.</span></div>' },
   { title: 'Logos', desc: 'Where Dispatcharr finds track logos. Uploads and generic logos are managed on the Tracks tab.', fields: [
     ['logo_base_url', 'Logo address (your file server)', 'text', 'Folder address Dispatcharr can reach, for example http://192.168.200.44:8080/logos . Files are named by track code, such as fpk.png. Leave empty to use only logos uploaded here.', null, 'wide'] ] },
 ];
@@ -758,6 +765,13 @@ async function loadSettings() {
     return `<div class="f${cls ? ' ' + cls : ''}"><label for="${id}">${esc(label)}</label>${inp}${hp}</div>`;
   }).join('') + (sec.move || []).map(i => `<div class="wide" data-move="${i}"></div>`).join('') + (sec.extra || '') + '</div></div>').join('');
   document.querySelectorAll('[data-move]').forEach(sl => sl.replaceWith($('#' + sl.dataset.move)));
+  const mc = $('#musicCheck');
+  if (mc) mc.onclick = async () => {
+    mc.disabled = true; $('#musicMsg').textContent = 'Checking (up to 10 seconds)...';
+    try { const r = await post('/api/music/check'); $('#musicMsg').textContent = (r.ok ? 'OK: ' : 'Problem: ') + r.detail; }
+    catch (e) { $('#musicMsg').textContent = 'Failed: ' + e.message; }
+    mc.disabled = false;
+  };
   const t = $('#dTest');
   if (t) t.onclick = async () => {
     t.disabled = true; const o = $('#dOut'); o.classList.remove('hidden'); o.textContent = 'Testing. Save any changes first.';

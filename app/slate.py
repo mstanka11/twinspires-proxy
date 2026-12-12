@@ -19,7 +19,9 @@ use it; otherwise they are drawn from the day's schedule alone. Shape of state["
 """
 import io
 import math
+import time
 from datetime import timedelta
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -93,6 +95,65 @@ def _live():
 
 def _lkey(ch, race):
     return f"{ch['type']}/{ch['code']}/{race.get('raceNumber')}"
+
+
+# ---- track logos (the app's own: logo server or uploads; TwinSpires has none) ---------------------
+
+_logo_cache = {}              # code -> (RGBA image or None, loaded at)
+LOGO_KEEP = 30 * 60
+
+
+def _load_logo(code):
+    """Fetch and shrink one track's own logo. Generic logos are not used here (initials are drawn instead)."""
+    from app import logos
+    from app.core import LOGOS
+    url = logos.logo_url_for(code)
+    if not url or logos.is_generic(url):
+        return None
+    try:
+        if url.startswith("/logos/"):
+            data = (LOGOS / Path(url).name).read_bytes()
+        else:
+            import httpx
+            r = httpx.get(url, timeout=5, follow_redirects=True)
+            r.raise_for_status()
+            data = r.content
+        img = Image.open(io.BytesIO(data))
+        img.load()
+        img = img.convert("RGBA")
+        img.thumbnail((256, 256))
+        return img
+    except Exception:  # noqa
+        return None
+
+
+def prefetch_logos(plan):
+    """Load the logos of every track on today's board (run in a thread; drawing only reads the cache)."""
+    for ch in plan["channels"]:
+        if ch["kind"] != "track":
+            continue
+        code = ch["code"].lower()
+        hit = _logo_cache.get(code)
+        if hit and time.time() - hit[1] < LOGO_KEEP:
+            continue
+        _logo_cache[code] = (_load_logo(code), time.time())
+
+
+def _logo_tile(d, ch, x, y, w, h):
+    """Track logo on a light rounded tile, or the track code when it has no logo of its own."""
+    img = (_logo_cache.get(ch["code"].lower()) or (None, 0))[0]
+    if img is None:
+        d.rounded_rectangle([x, y, x + w, y + h], radius=10, fill=(38, 50, 66))
+        code = ch["code"].upper()[:4]
+        d.text((x + w // 2, y + h // 2), code, font=font(max(14, h // 3), True), fill=SUB, anchor="mm")
+        return
+    d.rounded_rectangle([x, y, x + w, y + h], radius=10, fill=(236, 240, 245))
+    pad = max(4, h // 10)
+    bw, bh = w - 2 * pad, h - 2 * pad
+    logo = img.copy()
+    logo.thumbnail((bw, bh))
+    canvas = d._image                                   # the picture this ImageDraw draws on
+    canvas.paste(logo, (x + pad + (bw - logo.width) // 2, y + pad + (bh - logo.height) // 2), logo)
 
 
 # ---- what is on today --------------------------------------------------------------------------
@@ -235,7 +296,7 @@ def _page_next(d, plan, page, pages, now, live_all):
     _header(d, "Up next", f"across all tracks  ·  page {pages[0]} of {pages[1]}", now)
     x0 = M
     # column positions (fixed widths: nothing overlaps)
-    c_badge, c_track, c_race, c_mtp = x0 + 16, x0 + 164, x0 + 700, x0 + LEFT_W - 16 - 132
+    c_badge, c_logo, c_track, c_race, c_mtp = x0 + 16, x0 + 152, x0 + 262, x0 + 750, x0 + LEFT_W - 16 - 132
     w_track, w_race = c_race - c_track - 24, c_mtp - c_race - 24
     hy = LIST_Y - 28
     for x, label in ((c_badge, "CH"), (c_track, "TRACK · RACE"), (c_race, "RACE"), (c_mtp + 66, "MTP")):
@@ -247,6 +308,7 @@ def _page_next(d, plan, page, pages, now, live_all):
         lv = live_all.get(_lkey(ch, r), {})
         d.rounded_rectangle([x0, y, x0 + LEFT_W, y + ROW_H - 6], radius=8, fill=ROW_A if i % 2 == 0 else ROW_B)
         _badge(d, c_badge, y + 8, 124, ROW_H - 22, ch["number"])
+        _logo_tile(d, ch, c_logo, y + 6, 96, ROW_H - 18)
         d.text((c_track, y + 20), fit(d, f"{ch['name']} · R{r.get('raceNumber')}", font(30, True), w_track),
                font=font(30, True), fill=TEXT, anchor="lm")
         sub = " · ".join(([f"Fav {lv['favorite']}"] if lv.get("favorite") else []) + list(lv.get("changes") or []))
@@ -363,9 +425,11 @@ def _page_tracks(d, plan, page, pages, now, live_all):
             _badge(d, x + 16, y + 16, 124, 52, "Done", DONE, MUTED, 24)
         else:
             _badge(d, x + 16, y + 16, 124, 52, ch["number"])
-        d.text((x + 158, y + 30), fit(d, ch["name"], font(28, True), tw - 174), font=font(28, True), fill=TEXT, anchor="lm")
+        lsz = 116
+        _logo_tile(d, ch, x + tw - 16 - lsz, y + 14, lsz, 74)
+        d.text((x + 158, y + 30), fit(d, ch["name"], font(28, True), tw - 174 - lsz - 12), font=font(28, True), fill=TEXT, anchor="lm")
         meta = " · ".join(v for v in (ch.get("country"), ch.get("type")) if v)
-        d.text((x + 158, y + 60), fit(d, meta, font(20), tw - 174), font=font(20), fill=MUTED, anchor="lm")
+        d.text((x + 158, y + 60), fit(d, meta, font(20), tw - 174 - lsz - 12), font=font(20), fill=MUTED, anchor="lm")
         if st == "done":
             line, colour = f"Racing complete  ·  {len(ch['races'])} races", MUTED
         else:
@@ -407,7 +471,7 @@ def _page_stakes(d, plan, now, live_all):
     rows = (to_come + run)[:ROWS]
     _header(d, "Today's stakes", f"{len(_stakes(plan))} stakes and graded races", now)
     x0 = M
-    c_badge, c_name, c_track, c_time = x0 + 16, x0 + 164, x0 + 980, W - M - 16
+    c_badge, c_logo, c_name, c_track, c_time = x0 + 16, x0 + 152, x0 + 262, x0 + 1020, W - M - 16
     hy = LIST_Y - 28
     for x, label, anchor in ((c_badge, "CH", "lm"), (c_name, "RACE", "lm"), (c_track, "TRACK", "lm"), (c_time, "POST", "rm")):
         d.text((x, hy), label, font=font(20, True), fill=MUTED, anchor=anchor)
@@ -421,6 +485,7 @@ def _page_stakes(d, plan, now, live_all):
             _badge(d, c_badge, y + 8, 124, ROW_H - 22, "Run" if over else "—", DONE, MUTED, 24)
         else:
             _badge(d, c_badge, y + 8, 124, ROW_H - 22, ch["number"])
+        _logo_tile(d, ch, c_logo, y + 6, 96, ROW_H - 18)
         name = _nice(r.get("raceName") or r.get("displayRaceName") or "") or _race_label(r)
         d.text((c_name, y + 20), fit(d, name, font(28, True), c_track - c_name - 24), font=font(28, True), fill=MUTED if over else TEXT, anchor="lm")
         purse = r.get("formattedPurse") or (f"${r['purse']:,}" if isinstance(r.get("purse"), (int, float)) else r.get("purse") or "")

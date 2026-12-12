@@ -10,6 +10,10 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.4.0 - 2026-12-12
+- Track logos on the race board: each track's own logo (from your logo server or the Tracks tab uploads) on the Up next rows, the track tiles and the stakes rows. A track without a logo shows its track code in the same space. TwinSpires does not supply track logos.
+- Music for the race board only (Settings > Music): a live internet radio stream (Icecast/Shoutcast or HLS) or a folder of music files (default /data/music, sub-folders included, optional shuffle), with a volume setting and a Check music button. If the stream cannot be reached or the folder has no music, the race board plays silence instead.
+
 ## 2.3.0 - 2026-12-12
 - Live race data on the race board, read from TwinSpires through the signed-in browser: live minutes to post and race status (a delayed race stays on "Up next" until it is really off), the favourite with its current odds, scratches, and official results with win, place and show payouts and the exacta, trifecta and superfecta. All of it also runs along the ticker.
 - Built from the recording: one call every 30 seconds covers minutes to post, status and odds for every live track; runner names and scratches come from the current race's entries; results from TwinSpires' results call. None of these calls carries account details (the two recorded calls that included the account username are not used).
