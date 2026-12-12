@@ -177,7 +177,7 @@
       <h3>Playing now</h3>
       <p class="note">Each stream is watched: if the feed stalls it is restarted, and when the player disconnects the feed from
         TwinSpires is stopped straight away.</p>
-      <table><thead><tr><th>Channel</th><th>Player</th><th>State</th><th>Quality</th><th class="num">Minutes</th><th class="num">MB</th>
+      <table><thead><tr><th>Channel</th><th>Player</th><th>State</th><th>Quality</th><th>Sound</th><th class="num">Minutes</th><th class="num">MB</th>
         <th class="num">Restarts</th><th></th></tr></thead><tbody id="playBody"></tbody></table>
       <div class="actions"><button class="btn" id="stopAllBtn">Stop all streams</button></div>
     </div>
@@ -431,7 +431,7 @@ async function loadPlaying() {
   $('#playCard').classList.toggle('hidden', !rows.length);
   $('#playBody').innerHTML = rows.map(x => `<tr><td>${esc(x.channel)}</td><td>${esc(x.client)}</td>
     <td><span class="tag ${x.state === 'playing' ? 'good' : (x.state === 'reconnecting' ? 'bad' : '')}">${esc(x.state)}</span>${x.idle_seconds > 10 ? ` <span class="note">no data for ${x.idle_seconds}s</span>` : ''}</td>
-    <td>${esc(x.quality)}</td><td class="num">${Math.round(x.seconds / 60)}</td><td class="num">${x.megabytes}</td><td class="num">${x.restarts}</td>
+    <td>${esc(x.quality)}</td><td>${esc(x.sound || 'track')}</td><td class="num">${Math.round(x.seconds / 60)}</td><td class="num">${x.megabytes}</td><td class="num">${x.restarts}</td>
     <td><button class="btn" data-stop="${x.id}" style="padding:3px 8px;font-size:12px">Stop</button></td></tr>`).join('');
 }
 $('#playBody').addEventListener('click', async e => {
@@ -743,7 +743,13 @@ const sections = [
     ['music_volume', 'Volume (0 to 100)', 'number'],
     ['music_url', 'Live stream address', 'text', 'An internet radio stream: an Icecast or Shoutcast address (.mp3 or .aac) or an HLS .m3u8 address.', null, 'wide'],
     ['music_folder', 'Music folder (inside the container)', 'text', 'Default /data/music: a folder named music inside your data folder (DATA_PATH). Sub-folders are included. mp3, m4a, aac, ogg, opus, flac and wav.', null, 'wide'],
-    ['music_shuffle', 'Shuffle the music folder', 'check', 'Plays the files in random order, a new order each time the race board is tuned.'] ],
+    ['music_shuffle', 'Shuffle the music folder', 'check', 'Plays the files in random order, a new order each time the race board is tuned.'],
+    ['--', 'Race channels'],
+    ['race_music', 'Fill the quiet parts of race channels with this music', 'check', 'The music plays under each race channel and turns itself down whenever the track has sound (a race call, the announcer), then comes back up within a couple of seconds. A feed with no sound at all plays the music instead. Applies to channels tuned after saving.'],
+    ['race_music_volume', 'Music volume under race channels (0 to 100)', 'number'],
+    ['race_music_threshold', 'Turn the music down when track sound is above (dB, -70 to -10)', 'number', 'Default -45. If a track\'s crowd or wind noise keeps the music down, raise it (for example -38). If the music talks over quiet announcers, lower it (for example -52).'],
+    ['race_music_always', 'Tracks that always play music instead of their own sound (codes)', 'text', 'Comma separated track codes, for example kyo,swn.'],
+    ['race_music_never', 'Tracks that never get music (codes)', 'text', 'Comma separated track codes.'] ],
     extra: '<div class="actions wide"><button class="btn" id="musicCheck">Check music</button><span class="note" id="musicMsg">Save settings first.</span></div>' },
   { title: 'Logos', desc: 'Where Dispatcharr finds track logos. Uploads and generic logos are managed on the Tracks tab.', fields: [
     ['logo_base_url', 'Logo address (your file server)', 'text', 'Folder address Dispatcharr can reach, for example http://192.168.200.44:8080/logos . Files are named by track code, such as fpk.png. Leave empty to use only logos uploaded here.', null, 'wide'] ] },

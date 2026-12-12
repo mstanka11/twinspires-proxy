@@ -61,12 +61,18 @@ DEFAULT_CFG = {
     "music_folder": "/data/music",  # folder of music files inside the container
     "music_volume": 60,             # 0 to 100
     "music_shuffle": True,
+    "race_music": False,            # fill the quiet parts of race channels with the music above
+    "race_music_volume": 35,        # music level under a race channel (0 to 100)
+    "race_music_threshold": -45,    # track sound above this (dB) turns the music down; crowd noise should sit below it
+    "race_music_always": "",        # track codes that always play music instead of their own sound
+    "race_music_never": "",         # track codes that never get music
 }
 SECRET_KEYS = ("password", "dispatcharr_pass", "dispatcharr_key")
 INT_KEYS = ("range_start", "range_end", "last_race_minutes", "day_start_hour", "warm_ahead_minutes", "dispatcharr_check_minutes",
-            "keepalive_minutes", "refresh_minutes", "max_streams", "stream_stall_seconds", "music_volume")
+            "keepalive_minutes", "refresh_minutes", "max_streams", "stream_stall_seconds", "music_volume",
+            "race_music_volume", "race_music_threshold")
 BOOL_KEYS = ("include_harness", "info_channel", "sync_daily", "auto_paused", "crop_borders", "crop_use_gpu", "stream_health",
-             "hide_dead_streams", "block_helper_video", "live_data", "music_shuffle")
+             "hide_dead_streams", "block_helper_video", "live_data", "music_shuffle", "race_music")
 
 
 def load_config():

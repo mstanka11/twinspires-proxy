@@ -8,10 +8,10 @@ import random
 import time
 from pathlib import Path
 
-from app.core import DATA, load_config, log, state
+from app.core import load_config, log, state
 
 EXTS = (".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav")
-PLAYLIST = DATA / "music_playlist.txt"
+PLAYLIST_DIR = Path("/tmp/race-music")     # one playlist per stream start (several channels may play at once)
 STREAM_OK_FOR = 10 * 60                 # trust a successful stream check this long
 MAX_FILES = 3000
 
@@ -29,7 +29,16 @@ PLAYLIST_ENTRIES = 5000                 # the folder is repeated until the playl
 
 def _write_playlist(files, shuffle):
     """ffmpeg cannot loop this kind of playlist by itself, so the folder is written out many times over,
-    reshuffled on every pass when shuffle is on."""
+    reshuffled on every pass when shuffle is on. Returns the playlist's path (a new file each time, so a channel
+    starting never reads a playlist another channel is writing)."""
+    PLAYLIST_DIR.mkdir(parents=True, exist_ok=True)
+    for old in PLAYLIST_DIR.glob("*.txt"):             # tidy up playlists older than a day
+        try:
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink()
+        except OSError:
+            pass
+    path = PLAYLIST_DIR / f"{int(time.time() * 1000)}-{random.randint(0, 9999)}.txt"
     order = []
     while len(order) < max(PLAYLIST_ENTRIES, len(files)):
         batch = list(files)
@@ -37,7 +46,8 @@ def _write_playlist(files, shuffle):
             random.shuffle(batch)
         order += batch
     lines = ["ffconcat version 1.0"] + ["file '" + str(f).replace("'", "'\\''") + "'" for f in order]
-    PLAYLIST.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 async def _probe(url, timeout=10):
@@ -103,9 +113,31 @@ async def input_args(cfg=None):
             state["music_status"] = "No music files found"
             log(f"race board music: no music files in {cfg.get('music_folder')}; playing silence")
             return silence
-        _write_playlist(files, cfg.get("music_shuffle", True))
+        pl = _write_playlist(files, cfg.get("music_shuffle", True))
         state["music_status"] = f"Playing {len(files)} file(s) from the music folder"
         return (["-re", "-f", "concat", "-safe", "0", "-thread_queue_size", "512",
-                 "-i", str(PLAYLIST)], af, f"{len(files)} music files")
+                 "-i", str(pl)], af, f"{len(files)} music files")
     state["music_status"] = "Off"
     return silence
+
+
+async def race_input(cfg=None):
+    """ffmpeg input arguments for music under a race channel (the same music as the race board), or None when
+    music is off or cannot be played right now (the channel then keeps its own sound only)."""
+    cfg = cfg or load_config()
+    mode = cfg.get("music_mode") or "off"
+    if mode == "stream":
+        url = (cfg.get("music_url") or "").strip()
+        ok_at = state.get("music_stream_ok")
+        if not (ok_at and ok_at[0] == url and time.time() - ok_at[1] < STREAM_OK_FOR):
+            if not (await check(cfg))["ok"]:
+                return None
+        return ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10",
+                "-rw_timeout", "15000000", "-thread_queue_size", "512", "-i", url]
+    if mode == "folder":
+        files = music_files(cfg.get("music_folder"))
+        if not files:
+            return None
+        return ["-re", "-f", "concat", "-safe", "0", "-thread_queue_size", "512",
+                "-i", str(_write_playlist(files, cfg.get("music_shuffle", True)))]
+    return None

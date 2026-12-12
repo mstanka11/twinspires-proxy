@@ -108,23 +108,26 @@ async def _resolve(code, ttype, force=False, rendition=0, hd=1):
 
 
 def _crop_args(entry, gpu):
-    """Encoder arguments for a feed whose black bars are being cut off: CPU (libx264) or the NVIDIA card (NVENC)."""
+    """Picture arguments for a feed whose black bars are being cut off: CPU (libx264) or the NVIDIA card (NVENC)."""
     vf = ["-vf", f"crop={entry['crop']},format=yuv420p"]
     if gpu:
-        return vf + ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-cq", "28", "-g", "50", "-c:a", "copy"]
+        return vf + ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-cq", "28", "-g", "50"]
     return vf + ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "26", "-g", "50",
-                 "-threads", "2", "-c:a", "copy"]
+                 "-threads", "2"]
 
 
 async def _spawn(head, body, tag=""):
     cmd = head + body + ["-f", "mpegts", "pipe:1"]
     proc = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.DEVNULL,
                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    proc.err_tail = []
 
     async def log_err():
         try:
             async for line in proc.stderr:
-                print(f"ffmpeg{tag}:", line.decode(errors="ignore").strip(), flush=True)
+                text = line.decode(errors="ignore").strip()
+                proc.err_tail = (proc.err_tail + [text])[-20:]
+                print(f"ffmpeg{tag}:", text, flush=True)
         except Exception:  # noqa
             pass
 
@@ -151,27 +154,120 @@ def _kill(proc):
             pass
 
 
-async def _start_ffmpeg(entry, cfg, tag=""):
-    """Start ffmpeg on a stream address. Returns (process, first bytes already read or b'')."""
+# ---- music in the quiet parts of a race channel ----------------------------------------------------------
+
+def _codes(text):
+    return {c.strip().lower() for c in (text or "").split(",") if c.strip()}
+
+
+def _no_audio_memo():
+    m = state.get("no_audio") or {}
+    if m.get("day") != racing_day().isoformat():
+        m = {"day": racing_day().isoformat(), "keys": []}
+        state["no_audio"] = m
+    return m
+
+
+def audio_mode(cfg, code, key):
+    """How a race channel's sound is made: 'copy' (the track's own), 'duck' (the track's own, with music filling
+    the quiet parts) or 'music' (music only: the feed has no sound, or the track is set to always play music)."""
+    if not cfg.get("race_music") or (cfg.get("music_mode") or "off") == "off":
+        return "copy"
+    c = (code or "").lower()
+    if c in _codes(cfg.get("race_music_never")):
+        return "copy"
+    if c in _codes(cfg.get("race_music_always")) or key in _no_audio_memo()["keys"]:
+        return "music"
+    return "duck"
+
+
+def _audio_graph(mode, cfg):
+    """Filter graph for the sound. 'duck': three gentle compressors in a row, each turning the music down while the
+    track's own sound is above the threshold (one alone leaves the music faintly audible under a race call; three
+    take it to silence, while crowd noise below the threshold leaves the music alone). The two are then summed."""
+    vol = max(0, min(100, int(cfg.get("race_music_volume") or 0))) / 100
+    thr = 10 ** (max(-70, min(-10, int(cfg.get("race_music_threshold") or -45))) / 20)
+    fmt = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    if mode == "music":
+        return f"[1:a]{fmt},volume={vol:.2f}[aout]"
+    comp = f"sidechaincompress=threshold={thr:.6f}:ratio=20:attack=10:release=1200"
+    return (f"[1:a]{fmt},volume={vol:.2f}[m0];[0:a]{fmt},asplit=4[t][s0][s1][s2];"
+            f"[m0][s0]{comp}[m1];[m1][s1]{comp}[m2];[m2][s2]{comp}[duck];"
+            "[t][duck]amerge=inputs=2,pan=stereo|c0=c0+c2|c1=c1+c3[aout]")
+
+
+async def _first_or_exit(proc, timeout):
+    """First bytes of output, or b'' if ffmpeg ended (or sent nothing within the timeout)."""
+    read = asyncio.ensure_future(proc.stdout.read(65536))
+    done, _ = await asyncio.wait({read}, timeout=timeout)
+    if read in done:
+        return read.result()
+    read.cancel()
+    return b""
+
+
+async def _start_ffmpeg(entry, cfg, tag="", code=None, key=None):
+    """Start ffmpeg on a stream address. Returns (process, first bytes already read or b'', sound mode)."""
+    from app import music
     head = ["ffmpeg", "-hide_banner", "-loglevel", "warning",
             "-rw_timeout", "15000000",                       # a connection that goes silent for 15 s is an error, not a hang
             "-user_agent", ua(), "-headers", FFMPEG_HEADERS, "-i", entry["stream_url"]]
+    mode = audio_mode(cfg, code, key)
+    music_in = await music.race_input(cfg) if mode != "copy" else None
+    if mode != "copy" and not music_in:
+        mode = "copy"                                       # music unavailable right now: the track's own sound
     crop = bool(entry.get("crop") and cfg.get("crop_borders", True))     # black bars baked into a standard picture
     gpu = crop and bool(cfg.get("crop_use_gpu")) and time.time() - state.get("gpu_failed", 0) > 600 and gpu_visible()
+
+    def body(use_gpu, m):
+        video = _crop_args(entry, use_gpu) if crop else ["-c:v", "copy"]
+        if m == "copy":
+            return video + ["-c:a", "copy"]
+        return (music_in + ["-filter_complex", _audio_graph(m, cfg), "-map", "0:v", "-map", "[aout]"] + video
+                + ["-c:a", "aac", "-b:a", "128k", "-ar", "48000"])
+
+    async def start(m, use_gpu):
+        args = body(use_gpu, m)
+        if m != "copy":                                    # music is input 1: it must come after the track's input
+            i = args.index("-filter_complex")
+            return await _spawn(head + args[:i], args[i:], tag)
+        return await _spawn(head, args, tag)
+
     if gpu:
-        proc = await _spawn(head, _crop_args(entry, True), tag)
+        proc = await start(mode, True)
         slow = False
         try:
             first = await asyncio.wait_for(proc.stdout.read(65536), timeout=45)
         except asyncio.TimeoutError:
             first, slow = b"", True                         # still starting after 45 s: a slow feed, not a card problem
         if first:
-            return proc, first
+            return proc, first, mode
         _kill(proc)
-        if not slow:                                        # the card did not start: use the CPU and do not retry for 10 minutes
+        await asyncio.sleep(0.2)
+        if mode == "duck" and any("matches no streams" in x for x in getattr(proc, "err_tail", [])):
+            _no_audio_memo()["keys"].append(key)            # the feed has no sound: music only from now on today
+            log(f"stream {key}: the feed has no sound; playing music instead")
+            mode = "music"
+        elif not slow:                                      # the card did not start: use the CPU and do not retry for 10 minutes
             state["gpu_failed"] = time.time()
             print("NVIDIA encode did not start; using the CPU for cropped feeds for the next 10 minutes", flush=True)
-    return await _spawn(head, _crop_args(entry, False) if crop else ["-c", "copy"], tag), b""
+    proc = await start(mode, False)
+    if mode != "duck":
+        return proc, b"", mode
+    first = await _first_or_exit(proc, 8)
+    if first:
+        return proc, first, mode
+    if proc.returncode is None:
+        try:
+            await asyncio.wait_for(proc.wait(), 2)
+        except asyncio.TimeoutError:
+            return proc, b"", mode                         # still starting: let the stream loop carry on reading
+    await asyncio.sleep(0.2)                               # let the last error lines arrive
+    if any("matches no streams" in x for x in getattr(proc, "err_tail", [])):
+        _no_audio_memo()["keys"].append(key)               # the feed has no sound: music only from now on today
+        log(f"stream {key}: the feed has no sound; playing music instead")
+        return await start("music", False), b"", "music"
+    return proc, b"", mode
 
 
 # ---- supervised stream sessions ---------------------------------------------------------------------
@@ -187,7 +283,7 @@ def active_list():
     return [{"id": s["id"], "channel": s["key"], "code": s["code"], "type": s["type"], "client": s["client"],
              "state": s["state"], "quality": s["quality"], "started": s["started"], "seconds": round(now - s["started"]),
              "megabytes": round(s["bytes"] / 1e6, 1), "restarts": s["restarts"],
-             "idle_seconds": round(now - s["last_data"])} for s in ACTIVE.values()]
+             "idle_seconds": round(now - s["last_data"]), "sound": s.get("sound", "track")} for s in ACTIVE.values()]
 
 
 def active_for(key):
@@ -261,8 +357,9 @@ async def serve_track(request, code, ttype, rendition=0):
         why_end = "player disconnected"
         try:
             while not sess["stop"]:
-                proc, first = await _start_ffmpeg(entry, cfg, f"[{code}]")
+                proc, first, sound = await _start_ffmpeg(entry, cfg, f"[{code}]", code=code, key=key)
                 sess["proc"] = proc
+                sess["sound"] = {"copy": "track", "duck": "track + music fill", "music": "music"}[sound]
                 got_any = bool(first)
                 if first:
                     if not sess.get("first_logged"):
@@ -324,7 +421,7 @@ async def serve_track(request, code, ttype, rendition=0):
 
 async def ffmpeg_response(entry):
     """Unsupervised pass-through (kept for older callers). Prefer serve_track."""
-    proc, first = await _start_ffmpeg(entry, load_config())
+    proc, first, _ = await _start_ffmpeg(entry, load_config())
 
     async def gen():
         try:

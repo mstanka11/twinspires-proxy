@@ -131,6 +131,14 @@ async def api_set_config(request: Request):
         if k == "music_volume" and not 0 <= v <= 100:
             warnings.append("Music volume must be 0 to 100; not saved.")
             continue
+        if k == "race_music_volume" and not 0 <= v <= 100:
+            warnings.append("Race channel music volume must be 0 to 100; not saved.")
+            continue
+        if k == "race_music_threshold" and not -70 <= v <= -10:
+            warnings.append("Race channel music threshold must be -70 to -10 dB; not saved.")
+            continue
+        if k in ("race_music_always", "race_music_never"):
+            v = ",".join(sorted({c.strip().lower() for c in v.split(",") if re.fullmatch(r"[A-Za-z0-9_-]{1,12}", c.strip())}))
         if k == "music_mode" and v not in ("off", "stream", "folder"):
             warnings.append("Music must be off, stream or folder; not saved.")
             continue

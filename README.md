@@ -247,6 +247,7 @@ All settings are saved in `data/config.json`. Passwords and keys are never shown
 | `refresh_minutes` | `60` | Reload the track list during the day (`0` = only the daily refresh) |
 | `live_data` | on | Live odds, race status, scratches and results on the race board (polled only while it is watched) |
 | `music_mode`, `music_url`, `music_folder`, `music_volume`, `music_shuffle` | off | Race board music, see [The race board](#the-race-board-info-channel) |
+| `race_music`, `race_music_volume`, `race_music_threshold`, `race_music_always`, `race_music_never` | off, 35, -45 | Music fill on race channels, see [The race board](#the-race-board-info-channel) |
 | `logo_base_url` | blank | Folder address of your logo file server, for example `http://192.168.200.44:8080/logos` |
 | `timezone` | `America/Denver` | Defines what "today" is |
 | `run_time` | `06:00` | Daily refresh time (local) |
@@ -367,6 +368,21 @@ track code in the same space. Logos are loaded in the background and kept for 30
 cannot be reached or the folder is empty, the board plays silence instead. To use a folder elsewhere on the
 server, mount it in the compose file (for example `- /mnt/user/media/music:/music:ro`) and set the folder to
 `/music`.
+
+**Music fill on race channels** (Settings -> Music -> Race channels, off by default) mixes the same music under each
+race channel and turns it down automatically whenever the track has sound:
+
+- The track's own sound always plays at its full level. Under a race call or the announcer, the music drops to silence
+  within a fraction of a second; when the track goes quiet it comes back up over about two seconds.
+- How: three side-chain compressors in a row, driven by the track's sound. One alone leaves the music faintly audible
+  under a call; three take it to silence, while sound below the threshold (crowd or wind noise) leaves it playing.
+- A feed with no sound at all plays the music instead; the app notices when the channel starts and remembers it for
+  the day. Tracks in "always music" play only music; tracks in "never music" keep their own sound only.
+- `race_music_threshold` (default -45 dB): raise it (for example -38) if a track's background noise keeps the music
+  down; lower it (for example -52) if the music talks over quiet announcers. `race_music_volume` defaults to 35.
+- The picture is unchanged (copied, or cropped as before); the sound is re-encoded as AAC at 128 kb/s when music is
+  mixed in, about 1 to 3% of a CPU core per stream. Each watched channel opens its own connection to a music stream,
+  or reads the music folder. The Playing now list shows each stream's sound.
 
 **Preview:** Debug -> Info channel preview shows a still of every page (also `GET /api/info/preview.png?page=0`).
 
@@ -715,7 +731,7 @@ twinspires-proxy/
     slate.py              draws the race board pages of the info channel (Pillow)
     discovery.py          records TwinSpires data calls (account details removed) for the race board
     live.py               live odds, race status, scratches and results for the race board
-    music.py              race board music: a live stream or a folder of music files
+    music.py              race board music and race channel music fill: a live stream or a folder of music files
     dispatcharr.py        Dispatcharr API client, build, same-day logic, removal, logo sync
     logos.py              track registry, logo lookup (file server or local), favicon
     static/index.html     the whole web interface (one page, no build step)
