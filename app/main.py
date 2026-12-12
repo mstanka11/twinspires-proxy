@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from app import browser, dispatcharr, guide, logos, tracks
 from app.core import (BOOL_KEYS, CALLS, DEBUG, DEFAULT_CFG, EVENTS, INT_KEYS, LOGOS, SECRET_KEYS, STATIC_INDEX,
                       lock, load_config, locked, log, notify, now_local, save_config, spawn, state)
-from app import health, streams, version
+from app import health, live, streams, version
 from app.streams import check_track_data, gpu_test, info_response, resolve_track
 
 app = FastAPI()
@@ -26,6 +26,7 @@ async def startup():
     log(f"Race Channels v{version.VERSION} started")
     spawn(tracks.scheduler())
     spawn(health.loop())
+    spawn(live.loop())
     spawn(_first_signin_check())
 
 
@@ -526,6 +527,7 @@ def api_info_preview(page: int = 0):
     """A still of the info channel's page number `page` (0 = first), with the ticker text, as it looks now."""
     from datetime import datetime
     from app import slate
+    live.want()
     _, plan = tracks.get_plan()
     now = datetime.now(ZoneInfo(plan["tz"]))
     n = slate.page_count(plan, now)
@@ -542,6 +544,12 @@ def api_info_pages():
     names = {"next": "Up next", "tracks": "Tracks today", "stakes": "Today's stakes", "end": "Racing complete"}
     seq = slate.sequence(plan, now)
     return {"pages": [names.get(k, k) + (f" {i + 1}" if sum(1 for x in seq if x[0] == k) > 1 else "") for k, i in seq]}
+
+
+@app.get("/api/live")
+def api_live():
+    """What the race board's live data poller has (status, counts and a sample)."""
+    return live.report()
 
 
 @app.post("/api/discovery/start")

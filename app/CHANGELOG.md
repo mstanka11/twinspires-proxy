@@ -10,6 +10,11 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.3.0 - 2026-12-12
+- Live race data on the race board, read from TwinSpires through the signed-in browser: live minutes to post and race status (a delayed race stays on "Up next" until it is really off), the favourite with its current odds, scratches, and official results with win, place and show payouts and the exacta, trifecta and superfecta. All of it also runs along the ticker.
+- Built from the recording: one call every 30 seconds covers minutes to post, status and odds for every live track; runner names and scratches come from the current race's entries; results from TwinSpires' results call. None of these calls carries account details (the two recorded calls that included the account username are not used).
+- Polled only while someone is watching the race board or its preview on the Debug tab, and for five minutes after. Setting to turn it off (Settings > Guide and schedule). Status at /api/live and on the Debug tab.
+
 ## 2.2.0 - 2026-12-12
 - New race board on the info channel, in a modern broadcast style: "Up next" (the next races across every track by minutes to post, colour-coded, with channel numbers), "Tracks today" (a tile per track with its next race and a race-by-race progress strip), "Today's stakes", and an end-of-day page an hour after the last race. Finished races and tracks show no channel number.
 - A smooth scrolling ticker along the bottom (drawn by ffmpeg): upcoming posts, stakes, finished tracks, and live results and changes once live data is in. The channel now runs at 25 frames a second (about 7% of one CPU core while someone watches).

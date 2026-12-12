@@ -55,12 +55,13 @@ DEFAULT_CFG = {
     "max_streams": 0,               # most streams this app serves at once (0 = no limit)
     "stream_stall_seconds": 20,     # restart a stream that sends nothing for this long
     "streamapi_version": "",        # learned from the real video player; blank = built-in default
+    "live_data": True,              # live odds, race status and results on the race board (polled only while watched)
 }
 SECRET_KEYS = ("password", "dispatcharr_pass", "dispatcharr_key")
 INT_KEYS = ("range_start", "range_end", "last_race_minutes", "day_start_hour", "warm_ahead_minutes", "dispatcharr_check_minutes",
             "keepalive_minutes", "refresh_minutes", "max_streams", "stream_stall_seconds")
 BOOL_KEYS = ("include_harness", "info_channel", "sync_daily", "auto_paused", "crop_borders", "crop_use_gpu", "stream_health",
-             "hide_dead_streams", "block_helper_video")
+             "hide_dead_streams", "block_helper_video", "live_data")
 
 
 def load_config():

@@ -338,6 +338,7 @@
           <h4 class="sub">Streams</h4>
           <div class="tools">
             <div class="tool"><b>Stream lookup diagnostic</b><span>Shows each step of finding a track's stream and where it stopped.</span><a class="btn" href="/api/lookup_diag?code=del&amp;type=Thoroughbred" target="_blank">Open</a></div>
+            <div class="tool"><b>Race board live data</b><span>What the live odds, status and results poller has right now.</span><a class="btn" href="/api/live" target="_blank">Open</a></div>
             <div class="tool"><b>Website video calls</b><span>The video requests the helper browser made to the TwinSpires site.</span><a class="btn" href="/api/net_log?q=video" target="_blank">Open</a></div>
             <div class="tool"><b>NVIDIA card test</b><span>Encodes two seconds of test picture and says whether the app can use the card.</span><a class="btn" href="/api/gpu_test" target="_blank">Run test</a></div>
           </div>
@@ -734,6 +735,7 @@ const sections = [
     ['timezone', 'Timezone', 'text', 'For example America/Denver.'], ['run_time', 'Daily refresh time', 'text', 'Local time, for example 06:00. Set it at or just after the hour below.'],
     ['day_start_hour', 'Racing day starts at (hour, 0-23)', 'number', 'The guide and channels run from this hour to the same hour the next day. With 6, races after midnight stay on the previous day\'s guide until 6 AM, so nothing goes blank overnight.'],
     ['last_race_minutes', 'Length of the last race of the day (minutes)', 'number'],
+    ['live_data', 'Show live odds, race status, scratches and results on the race board', 'check', 'Read from TwinSpires through the signed-in browser, only while someone is watching the race board (or its preview on the Debug tab): one call every 30 seconds for all live tracks, plus a few per race.'],
     ['refresh_minutes', 'Reload the track list during the day every (minutes, 0 = only once a day)', 'number', 'Picks up changed post times, cancelled cards and late-added tracks. The guide updates by itself; Dispatcharr is only updated if the daily build is on and a channel was added or dropped.'],
     ['auto_paused', 'Pause all automatic runs (daily refresh and daily Dispatcharr build)', 'check'] ] },
   { title: 'Logos', desc: 'Where Dispatcharr finds track logos. Uploads and generic logos are managed on the Tracks tab.', fields: [

@@ -249,16 +249,15 @@ def _page_next(d, plan, page, pages, now, live_all):
         _badge(d, c_badge, y + 8, 124, ROW_H - 22, ch["number"])
         d.text((c_track, y + 20), fit(d, f"{ch['name']} · R{r.get('raceNumber')}", font(30, True), w_track),
                font=font(30, True), fill=TEXT, anchor="lm")
-        sub = lv.get("favorite") and f"Fav {lv['favorite']}"
-        if lv.get("changes"):
-            sub = " · ".join(lv["changes"])
+        sub = " · ".join(([f"Fav {lv['favorite']}"] if lv.get("favorite") else []) + list(lv.get("changes") or []))
         if not sub:
             from app.guide import _nice
             name = _nice(r.get("raceName") or "")
             sub = name if name and not name.lower().startswith("race ") else f"Race {r.get('raceNumber')} of {len(ch['races'])}  ·  post {clock(r['_dt'])}"
         d.text((c_track, y + 49), fit(d, sub, font(22), w_track), font=font(22),
                fill=AMBER if lv.get("changes") else MUTED, anchor="lm")
-        d.text((c_race, y + 20), fit(d, _race_label(r), font(26), w_race), font=font(26), fill=SUB, anchor="lm")
+        label = _race_label(r) or (ch["type"] if ch["type"] != "Thoroughbred" else "")
+        d.text((c_race, y + 20), fit(d, label, font(26), w_race), font=font(26), fill=SUB, anchor="lm")
         d.text((c_race, y + 49), fit(d, _race_where(r), font(22), w_race), font=font(22), fill=MUTED, anchor="lm")
         _mtp_pill(d, c_mtp, y + 7, r, now, lv)
     # summary under the list

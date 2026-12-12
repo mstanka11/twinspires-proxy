@@ -401,6 +401,7 @@ async def info_response(plan_fn, page_seconds=None, fps=2):
     from zoneinfo import ZoneInfo
     from app import slate
     page_seconds = page_seconds or slate.PAGE_SECONDS
+    state["info_viewers"] = state.get("info_viewers", 0) + 1      # live race data is polled while this is > 0
     plan0 = plan_fn()
     _write_ticker(slate.ticker_text(plan0, datetime.now(ZoneInfo(plan0["tz"]))))
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-fflags", "nobuffer", "-flags", "low_delay",
@@ -464,6 +465,8 @@ async def info_response(plan_fn, page_seconds=None, fps=2):
                 yield chunk
         finally:
             feed_task.cancel()
+            state["info_viewers"] = max(0, state.get("info_viewers", 1) - 1)
+            state["live_wanted_at"] = time.time()                # keep live data a few minutes after leaving
             if proc.returncode is None:
                 proc.kill()
 

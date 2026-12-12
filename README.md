@@ -245,6 +245,7 @@ All settings are saved in `data/config.json`. Passwords and keys are never shown
 | `max_streams` | `0` | Most streams served at once (`0` = no limit); extra tunes get HTTP 503 |
 | `stream_stall_seconds` | `20` | A stream sending nothing this long gets a fresh address and is restarted |
 | `refresh_minutes` | `60` | Reload the track list during the day (`0` = only the daily refresh) |
+| `live_data` | on | Live odds, race status, scratches and results on the race board (polled only while it is watched) |
 | `logo_base_url` | blank | Folder address of your logo file server, for example `http://192.168.200.44:8080/logos` |
 | `timezone` | `America/Denver` | Defines what "today" is |
 | `run_time` | `06:00` | Daily refresh time (local) |
@@ -349,11 +350,23 @@ upcoming posts, stakes and finished tracks, and live results, scratches and chan
 
 **Preview:** Debug -> Info channel preview shows a still of every page (also `GET /api/info/preview.png?page=0`).
 
-**Live data (odds, race status, scratches, results).** These come from TwinSpires itself, through the signed-in
-browser. To teach the app where TwinSpires keeps them, use Debug -> Record TwinSpires data for the race board:
-start recording, open TwinSpires in the browser view, visit a race about to go off, a race that just finished,
-the scratches page and today's tracks, then stop and download the zip. Account, wallet, login, betting and history
-calls are skipped, only GET replies are kept, and account-type fields, email addresses and tokens are blanked.
+**Live data (`live_data`, on by default).** While someone watches the race board (or its preview), the app reads
+from TwinSpires, through the signed-in browser, every 30 seconds:
+
+| Call | Gives |
+|---|---|
+| `/adw/track/OddsMtpPost?tracksInfo=GP:TB~OP:TB~...` | For every live track at once: current race, minutes to post, Open/Off, win odds |
+| `/adw/todays-tracks/<CODE>/<Type>/races/<n>/entries` | Runner names, morning line and scratches for each track's current race |
+| `/api/raceresults/results/<date>/<CODE>/<Type>/<n>` | Official finish and payouts once a race has been run |
+
+None of these carries account details. Polling stops five minutes after the last viewer leaves. `GET /api/live`
+shows what the poller has.
+
+**Recording TwinSpires data calls** (Debug -> Record TwinSpires data for the race board) is how these calls were
+found, and can be used again if TwinSpires changes its site: start recording, open TwinSpires in the browser view,
+visit a race about to go off, a race that just finished and today's tracks, then stop and download the zip.
+Account, wallet, login, betting and history calls are skipped, only GET replies are kept, and account-type
+fields, email addresses and tokens are blanked.
 
 ## The program guide
 
@@ -549,6 +562,7 @@ All endpoints are unauthenticated (see [Security notes](#security-notes)).
 | `GET /api/health`, `POST /api/health/run` | Stream health results; run a check now (optional `{"code": "sa"}` for one channel) |
 | `GET /api/resolve_track`, `GET /api/check_track` | Stream lookup and video-data tests (`hd=0` tests standard quality) |
 | `GET /api/info/preview.png?page=N`, `GET /api/info/pages` | Still of a race board page; the list of pages |
+| `GET /api/live` | The race board's live data: status, counts and a sample |
 | `POST /api/discovery/start`, `POST /api/discovery/stop`, `GET /api/discovery`, `GET /api/discovery/download` | Record TwinSpires data calls for the race board, and download the recording |
 | `GET /api/events`, `/api/debug_files`, `/debug/{file}` | Recent events and saved diagnostic files |
 | `GET /api/lookup_diag`, `/api/net_log`, `/api/cred_check` | Further diagnostics |
@@ -679,6 +693,7 @@ twinspires-proxy/
     streams.py            stream lookup, HD/standard fallback, crop detection, ffmpeg serving, info channel video
     slate.py              draws the race board pages of the info channel (Pillow)
     discovery.py          records TwinSpires data calls (account details removed) for the race board
+    live.py               live odds, race status, scratches and results for the race board
     dispatcharr.py        Dispatcharr API client, build, same-day logic, removal, logo sync
     logos.py              track registry, logo lookup (file server or local), favicon
     static/index.html     the whole web interface (one page, no build step)
