@@ -553,6 +553,21 @@ async def _quiet_route(route):
         pass
 
 
+def helper_blocking():
+    """Stop the helper page's video? Off when the setting is off, or for the rest of this run after blocking
+    was found to break TwinSpires calls."""
+    return bool(load_config().get("block_helper_video", True)) and not state.get("helper_unblocked")
+
+
+def unblock_helper(why):
+    """Turn video blocking off until the app restarts (the saved setting is left alone)."""
+    if helper_blocking():
+        state["helper_unblocked"] = True
+        log(f"video blocking on the helper page turned off until the next restart: {why}")
+        return True
+    return False
+
+
 async def _open_worker():
     ctx = await get_ctx()
     p = await ctx.new_page()
@@ -565,17 +580,20 @@ async def _open_worker():
                 pass
 
     p.on("request", lambda r: spawn(cap(r)))
-    if load_config().get("block_helper_video", True):
-        await p.route("**/*", _quiet_route)
+    # The page loads completely (video player included) so TwinSpires' own calls run and their headers are
+    # picked up. Blocking the player before this broke the track list call (2.0.0).
     await p.goto(load_config()["page"], wait_until="domcontentloaded", timeout=60000)
     for _ in range(30):
         if "lookup_headers" in state or state.get("auth_hdr"):
             break
         await p.wait_for_timeout(1000)
-    try:
-        await p.evaluate("()=>document.querySelectorAll('video').forEach(v=>{try{v.pause();v.src=''}catch(e){}})")
-    except Exception:  # noqa
-        pass
+    if helper_blocking():
+        # Only now stop the video and keep further video, pictures and fonts from downloading.
+        try:
+            await p.evaluate("()=>document.querySelectorAll('video').forEach(v=>{try{v.pause();v.removeAttribute('src');v.load()}catch(e){}})")
+        except Exception:  # noqa
+            pass
+        await p.route("**/*", _quiet_route)
     state["worker"] = p
     state["worker_loaded_at"] = time.time()
     return p
@@ -671,7 +689,14 @@ async def lookup_with_heal(p, url, key):
             return raw, lk, "not authenticated"
         return raw, lk, None
 
-    raw, lk, bad = await attempt(p)
+    try:
+        raw, lk, bad = await attempt(p)
+    except RuntimeError as ex:
+        if "web page instead of data" not in str(ex) or not unblock_helper("a stream lookup got a web page"):
+            raise
+        await reset_worker()
+        p = await worker_page()
+        raw, lk, bad = await attempt(p)
     if bad:
         log(f"{key}: lookup rejected ({bad[:90]}); reloading the helper page and trying again")
         for k in ("auth_hdr", "sessionid_hdr", "lookup_headers"):

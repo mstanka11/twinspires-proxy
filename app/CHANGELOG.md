@@ -10,6 +10,10 @@ bullet for each change, then rebuild the container. The date is optional.
 - New feature or visible improvement: raise the middle number (1.0.1 to 1.1.0).
 - Change that breaks old settings or needs manual steps: raise the first number (1.1.0 to 2.0.0).
 
+## 2.0.1 - 2026-12-12
+- Fix: with "Do not play video in the helper page" on, the track list refresh got a web page instead of data. The helper page now loads completely first (so TwinSpires' own calls run as before) and only then stops its video.
+- If a TwinSpires call still gets a web page while video blocking is on, the app turns blocking off until the next restart, reloads the helper page and tries again by itself.
+
 ## 2.0.0 - 2026-12-12
 - Sign-in that stays put: the app saves the TwinSpires session and puts it back whenever Chrome or the container restarts, so a restart no longer signs you out.
 - The helper page is reloaded every 20 minutes (setting) so TwinSpires renews its own sign-in token, and the sign-in is checked every hour instead of every 6 hours. The Dashboard shows when the token is due for renewal.

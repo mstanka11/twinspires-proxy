@@ -5,7 +5,7 @@ import time
 
 from app import dispatcharr, guide, health, logos
 from app.browser import (check_signed_in, keepalive, keepalive_due, kill_browser, lookup_track, reset_worker,
-                         signin_check_due, signin_mode, worker_page)
+                         signin_check_due, signin_mode, unblock_helper, worker_page)
 from app.core import DEBUG, HISTORY, TRACKS_FILE, TRACKS_URL, lock, load_config, locked, log, now_local, racing_day, state
 
 
@@ -44,6 +44,7 @@ async def _fetch_track_list():
             if "web page instead of data" not in str(e):
                 raise
             log("track list came back as a web page; reloading the helper page and trying once more")
+            unblock_helper("TwinSpires sent a web page instead of the track list")
             await reset_worker()
             p = await worker_page()
             try:

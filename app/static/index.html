@@ -696,7 +696,7 @@ const sections = [
     ['--', 'Playback'],
     ['max_streams', 'Most streams at once (0 = no limit)', 'number', 'Extra tunes are refused while this many are playing, so TwinSpires never sees more streams from your account than you want.'],
     ['stream_stall_seconds', 'Restart a stream that sends nothing for (seconds)', 'number', 'The app gets a fresh address and restarts the feed while the player is still connected. 8 to 120.'],
-    ['block_helper_video', 'Do not play video in the helper page', 'check', 'The helper page is a TwinSpires video page; this stops it downloading video in the background. Turn off only if stream lookups stop working after updating.'],
+    ['block_helper_video', 'Do not play video in the helper page', 'check', 'The helper page is a TwinSpires video page. After it has loaded, this stops its video so it does not download in the background. If a TwinSpires call fails because of it, the app turns it off by itself until the next restart.'],
     ['--', 'Picture'],
     ['crop_borders', 'Cut the black bars off standard-quality feeds in this app', 'check', 'Turn off to pass them through untouched and crop in a Dispatcharr stream profile instead (it can use your graphics card).'],
     ['crop_use_gpu', 'Use the NVIDIA card to cut the black bars', 'check', 'Needs the NVIDIA lines in docker-compose.yml. Test it first at /api/gpu_test on this app (it should say the card encoded a test picture). If the card fails to start, the app falls back to the CPU on its own. Only applies when the setting above is on.'] ] },
